@@ -9,7 +9,7 @@
 #     EAS keeps for the project) and publishes it as a GitHub release, which Obtainium offers
 #     as an update on the phone and the TV.
 #
-# Setup (once): repository secret EXPO_TOKEN and repository variable EAS_PROJECT_ID.
+# Setup (once): repository secret EXPO_TOKEN. The Expo project id is in mobile/app.json.
 # See mobile/APP_UPDATES.md.
 name: Android app release
 
@@ -55,8 +55,10 @@ jobs:
         id: setup
         working-directory: .
         run: |
-          if [ -z "$EXPO_TOKEN" ] || [ -z "$EAS_PROJECT_ID" ]; then
-            echo "::warning::Skipping: add the EXPO_TOKEN secret and the EAS_PROJECT_ID variable first (mobile/APP_UPDATES.md)."
+          # The Expo project id is in mobile/app.json (expo.extra.eas.projectId); the EAS_PROJECT_ID
+          # variable is optional and only overrides it.
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::warning::Skipping: add the EXPO_TOKEN secret first (mobile/APP_UPDATES.md)."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
