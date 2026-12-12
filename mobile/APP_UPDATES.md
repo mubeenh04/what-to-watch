@@ -36,10 +36,11 @@ installed apps can't run the new code, so a new APK is built instead.
 In the repository on GitHub, go to **Settings → Secrets and variables → Actions**:
 
 1. **Secrets** tab → **New repository secret**: name `EXPO_TOKEN`, value the token from step 1.3.
-2. **Variables** tab → **New repository variable**: name `EAS_PROJECT_ID`, value the ID from
-   step 1.2.
+2. The Expo project id (`a1443bfe-9760-4a87-a691-3042b2f63634`, account `mubeenh04`) is already
+   in `mobile/app.json`, so the `EAS_PROJECT_ID` variable is optional. Set it only to point at a
+   different Expo project.
 
-Until both exist, the workflow skips with a warning instead of failing.
+Until the secret exists, the workflow skips with a warning instead of failing.
 
 ### 3. Make the first release
 
@@ -105,6 +106,6 @@ on expo.dev under the project → **Updates**, where one can also be rolled back
 | --- | --- |
 | `.github/workflows/android-release.yml` | Decides update or APK, publishes it |
 | `app.json` | `runtimeVersion` (fingerprint policy) and `updates` settings, `expo-updates` plugin |
-| `app.config.js` | Update URL from `EAS_PROJECT_ID`; version and versionCode from the workflow |
+| `app.config.js` | Update URL from the project id in app.json (or `EAS_PROJECT_ID`); version and versionCode from the workflow |
 | `eas.json` | `production` profile (APK, channel `production`); `preview` uses the same channel |
 | `src/lib/updates.ts` | Foreground update checks, **Check for updates**, version label |

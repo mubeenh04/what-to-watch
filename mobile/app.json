@@ -45,6 +45,12 @@
       "./plugins/with-android-tv"
     ],
     "scheme": "whattowatch",
-    "backgroundColor": "#1b1b1e"
+    "backgroundColor": "#1b1b1e",
+    "owner": "mubeenh04",
+    "extra": {
+      "eas": {
+        "projectId": "a1443bfe-9760-4a87-a691-3042b2f63634"
+      }
+    }
   }
 }
