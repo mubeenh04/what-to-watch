@@ -25,6 +25,15 @@ export const isReleaseEnabled = () => releaseEnabled;
 const RELEASE_FIELDS = `,release_status,next_release_type,next_release_date,title_release(release_type,release_date)`;
 const titleFields = () => BASE_TITLE_FIELDS + (releaseEnabled ? RELEASE_FIELDS : '');
 
+/**
+ * title.avg_score (mean of IMDb and Metacritic/10, missing scores left out) and title.low_rated
+ * (avg below 5.5) arrive with the avg_score migration. Until then Explore keeps its old order and
+ * Home shows everything.
+ */
+let avgScoreEnabled = false;
+/** Home hides titles whose average rating is below this. Titles with no score stay. */
+export const HOME_MIN_AVG = 5.5;
+
 /** Extra embeds used only to filter Home by genre or location. */
 function filterEmbeds(f: HomeFilters | undefined): string {
   if (!f) return '';
@@ -78,13 +87,15 @@ function sectionQuery(
       ? `title_id,status,status_changed_at,watched_at,user_rating,recommendation_reason,title!inner(${titleFields()}${filterEmbeds(f)})`
       : select === 'ids'
         ? // Only what ordering and filtering need: no genre, cast or availability lists.
-          `title_id,title!inner(title_type,release_year${filterEmbeds(f)})`
+          `title_id,title!inner(title_type,release_year${avgScoreEnabled ? ',avg_score' : ''}${filterEmbeds(f)})`
         : `title_id,title!inner(title_type${filterEmbeds(f)})`;
   let q: Q = client
     .from('user_title')
     .select(fields, select === 'count' ? { count: 'exact', head: true } : undefined)
     .eq('status', section);
   if (type) q = q.eq('title.title_type', type);
+  // Home leaves out weak titles (average below HOME_MIN_AVG), in lists, counts and search alike.
+  if (section === 'home' && avgScoreEnabled) q = q.eq('title.low_rated', false);
   if (titleIds) q = q.in('title_id', titleIds.length ? titleIds : [-1]);
   return applyFilters(q, f);
 }
@@ -98,6 +109,13 @@ function orderFor(q: Q, section: Section): Q {
     case 'removed':
       return q.order('status_changed_at', { ascending: false }).order('title_id');
     case 'explore':
+      // Best rated first; titles with no score at all go last.
+      if (avgScoreEnabled) {
+        return q
+          .order('title(avg_score)', { ascending: false, nullsFirst: false })
+          .order('title(release_year)', { ascending: false })
+          .order('title_id');
+      }
       return q
         .order('recommended_at', { ascending: false, nullsFirst: false })
         .order('title(release_year)', { ascending: false })
@@ -301,15 +319,18 @@ export type CatalogueInfo = {
 
 /** Year range and whether any scores exist yet (they are empty until a score source is added). */
 export async function catalogueInfo(client: SupabaseClient): Promise<CatalogueInfo> {
-  const [lo, hi, imdb, meta, rel] = await Promise.all([
+  const [lo, hi, imdb, meta, rel, avg] = await Promise.all([
     client.from('title').select('release_year').order('release_year').limit(1),
     client.from('title').select('release_year').order('release_year', { ascending: false }).limit(1),
     client.from('title').select('title_id').not('imdb_rating', 'is', null).limit(1),
     client.from('title').select('title_id').not('metacritic_score', 'is', null).limit(1),
     // Fails until the release_status migration has run.
     client.from('title').select('release_status').limit(1),
+    // Fails until the avg_score migration has run.
+    client.from('title').select('avg_score,low_rated').limit(1),
   ]);
   releaseEnabled = !rel.error;
+  avgScoreEnabled = !avg.error;
   for (const r of [lo, hi, imdb, meta]) if (r.error) throw r.error;
   const thisYear = new Date().getFullYear();
   return {
