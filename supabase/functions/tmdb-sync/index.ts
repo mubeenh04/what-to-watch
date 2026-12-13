@@ -256,6 +256,8 @@ async function backfill(maxTitles: number, started: number) {
 }
 
 // ---------- Scores (OMDb) ----------
+// Queue (next_titles_for_scores): movies only, unchecked first, Home/Watchlist/History and
+// available titles first, then by IMDb votes. Series never have a Metascore on OMDb.
 // Free OMDb keys allow 1,000 calls a day; the nightly job asks for 900.
 async function scores(limit: number, started: number) {
   if (!OMDB_KEY) throw new Error("OMDB_API_KEY secret is not set");
