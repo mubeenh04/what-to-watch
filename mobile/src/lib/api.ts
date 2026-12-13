@@ -69,14 +69,17 @@ function sectionQuery(
   section: Section,
   type: TitleType | null,
   filters: HomeFilters | undefined,
-  select: 'rows' | 'count',
+  select: 'rows' | 'ids' | 'count',
   titleIds?: number[],
 ): Q {
   const f = filters;
   const fields =
     select === 'rows'
       ? `title_id,status,status_changed_at,watched_at,user_rating,recommendation_reason,title!inner(${titleFields()}${filterEmbeds(f)})`
-      : `title_id,title!inner(title_type${filterEmbeds(f)})`;
+      : select === 'ids'
+        ? // Only what ordering and filtering need: no genre, cast or availability lists.
+          `title_id,title!inner(title_type,release_year${filterEmbeds(f)})`
+        : `title_id,title!inner(title_type${filterEmbeds(f)})`;
   let q: Q = client
     .from('user_title')
     .select(fields, select === 'count' ? { count: 'exact', head: true } : undefined)
@@ -171,11 +174,22 @@ export async function listTitles(
   }
   const offset = opts.offset ?? 0;
   const limit = opts.limit ?? PAGE_SIZE;
-  const q = orderFor(sectionQuery(client, opts.section, opts.type, opts.filters, 'rows'), opts.section);
-  const { data, error } = await q.range(offset, offset + limit - 1);
+  // Two steps. Sorting by a title column (release year) in the same request as the genre, cast
+  // and availability embeds makes PostgREST build those embeds for every title in the section
+  // before it can sort and keep one page: about 10 seconds for Explore's ~25k titles. So first
+  // pick the page's ids with a slim query, then load the full cards for just those ids.
+  const idQuery = orderFor(sectionQuery(client, opts.section, opts.type, opts.filters, 'ids'), opts.section);
+  const { data: idRows, error: idErr } = await idQuery.range(offset, offset + limit - 1);
+  if (idErr) throw idErr;
+  const ids = ((idRows ?? []) as { title_id: number }[]).map((r) => r.title_id);
+  const hasMore = ids.length === limit;
+  if (!ids.length) return { items: [], hasMore };
+  // Filters already picked these ids, so the second request only needs the type and ids.
+  const { data, error } = await sectionQuery(client, opts.section, opts.type, undefined, 'rows', ids);
   if (error) throw error;
-  const rows = (data ?? []) as TitleRow[];
-  return { items: rows.map(toCard), hasMore: rows.length === limit };
+  const rank = new Map(ids.map((id, i) => [id, i]));
+  const rows = ((data ?? []) as TitleRow[]).sort((a, b) => rank.get(a.title_id)! - rank.get(b.title_id)!);
+  return { items: rows.map(toCard), hasMore };
 }
 
 export async function countTitles(
