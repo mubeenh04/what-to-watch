@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { activeFilterCount, formatWatched, releaseInfo, shortDate, letterboxdUrl, posterForCard, toCard, toScore, trimSynopsis, whereToWatch } from '../src/lib/format';
+import { activeFilterCount, formatWatched, languageName, languageOptions, toggleLanguage, releaseInfo, shortDate, letterboxdUrl, posterForCard, toCard, toScore, trimSynopsis, whereToWatch } from '../src/lib/format';
 import { emptyFilters, type TitleRow } from '../src/lib/types';
 
 const row = (over: Partial<TitleRow['title']> = {}, status: TitleRow['status'] = 'home'): TitleRow => ({
@@ -150,4 +150,31 @@ test('card carries the user rating', () => {
   assert.equal(toCard({ ...row(), user_rating: '3.5' }).rating, 3.5);
   assert.equal(toCard(row()).rating, null);
   assert.equal(toCard(row({ tmdb_id: 7 })).letterboxdUrl, 'https://letterboxd.com/tmdb/7/');
+});
+
+test('languageName names common codes and capitalises unknown ones', () => {
+  assert.equal(languageName('en'), 'English');
+  assert.equal(languageName('hi'), 'Hindi');
+  assert.equal(languageName('qu'), 'QU');
+});
+
+test('languageOptions puts English first, keeps picked languages and caps the list', () => {
+  const all = [
+    { code: 'ja', titles: 900 },
+    { code: 'en', titles: 20000 },
+    { code: 'ko', titles: 800 },
+    { code: 'fr', titles: 700 },
+  ];
+  assert.deepEqual(languageOptions(all, [], 2), ['en', 'ja']);
+  assert.deepEqual(languageOptions(all, ['fr'], 2), ['en', 'ja', 'fr']);
+  assert.deepEqual(languageOptions([], []), ['en']);
+});
+
+test('toggleLanguage adds and removes, and none picked means all', () => {
+  assert.deepEqual(toggleLanguage(['en'], 'ko'), ['en', 'ko']);
+  assert.deepEqual(toggleLanguage(['en'], 'en'), []);
+});
+
+test('activeFilterCount counts each picked language', () => {
+  assert.equal(activeFilterCount({ ...emptyFilters, languages: ['en', 'ko'] }), 2);
 });

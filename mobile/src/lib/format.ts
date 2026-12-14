@@ -1,4 +1,4 @@
-import type { CardTitle, HomeFilters, ReleaseInfo, ReleaseStatus, ReleaseType, TitleRow, WhereToWatch } from './types';
+import type { CardTitle, HomeFilters, Language, ReleaseInfo, ReleaseStatus, ReleaseType, TitleRow, WhereToWatch } from './types';
 
 export const MAX_SYNOPSIS_WORDS = 50;
 
@@ -132,8 +132,43 @@ export function activeFilterCount(f: HomeFilters): number {
   if (f.imdbMin > 0) n++;
   if (f.metacriticMin > 0) n++;
   n += f.releaseStatuses.length;
+  n += f.languages.length;
   return n;
 }
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: 'English', af: 'Afrikaans', zu: 'Zulu', xh: 'Xhosa', es: 'Spanish', fr: 'French', de: 'German',
+  it: 'Italian', pt: 'Portuguese', nl: 'Dutch', sv: 'Swedish', da: 'Danish', no: 'Norwegian',
+  nb: 'Norwegian', fi: 'Finnish', is: 'Icelandic', pl: 'Polish', cs: 'Czech', sk: 'Slovak',
+  hu: 'Hungarian', ro: 'Romanian', bg: 'Bulgarian', sr: 'Serbian', hr: 'Croatian', bs: 'Bosnian',
+  sl: 'Slovenian', el: 'Greek', tr: 'Turkish', ru: 'Russian', uk: 'Ukrainian', et: 'Estonian',
+  lv: 'Latvian', lt: 'Lithuanian', ka: 'Georgian', hy: 'Armenian', he: 'Hebrew', ar: 'Arabic',
+  fa: 'Persian', ku: 'Kurdish', ur: 'Urdu', hi: 'Hindi', bn: 'Bengali', pa: 'Punjabi', ta: 'Tamil',
+  te: 'Telugu', ml: 'Malayalam', kn: 'Kannada', mr: 'Marathi', gu: 'Gujarati', or: 'Odia',
+  si: 'Sinhala', ne: 'Nepali', zh: 'Chinese', cn: 'Cantonese', ja: 'Japanese', ko: 'Korean',
+  th: 'Thai', vi: 'Vietnamese', id: 'Indonesian', ms: 'Malay', tl: 'Tagalog', km: 'Khmer',
+  mn: 'Mongolian', kk: 'Kazakh', sw: 'Swahili', yo: 'Yoruba', ig: 'Igbo', ha: 'Hausa', am: 'Amharic',
+  ga: 'Irish', cy: 'Welsh', ca: 'Catalan', eu: 'Basque', gl: 'Galician', la: 'Latin', sq: 'Albanian',
+  mk: 'Macedonian', xx: 'No language',
+};
+
+/**
+ * The languages offered in the filter: the most common ones (the catalogue's top `max` by
+ * titles), plus any already picked, English always first.
+ */
+export function languageOptions(all: Language[], picked: string[], max = 16): string[] {
+  const codes = all.slice(0, max).map((l) => l.code);
+  for (const c of picked) if (!codes.includes(c)) codes.push(c);
+  if (!codes.includes('en')) codes.unshift('en');
+  return ['en', ...codes.filter((c) => c !== 'en')];
+}
+
+/** Toggles one language. Picking none means all languages. */
+export const toggleLanguage = (picked: string[], code: string) =>
+  picked.includes(code) ? picked.filter((c) => c !== code) : [...picked, code];
+
+/** "English" for 'en'. Codes without a name show in capitals, e.g. "QU". */
+export const languageName = (code: string) => LANGUAGE_NAMES[code] ?? code.toUpperCase();
 
 export const RELEASE_LABELS: Record<ReleaseStatus, string> = {
   upcoming: 'Coming soon',

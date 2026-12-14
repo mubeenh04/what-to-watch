@@ -2,10 +2,10 @@ import Slider from '@react-native-community/slider';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { countTitles, hiddenCount, unhideAll } from '../lib/api';
+import { countTitles, hiddenCount, unhideAll, type CatalogueInfo } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { colors, fonts } from '../lib/theme';
-import { RELEASE_LABELS } from '../lib/format';
+import { languageName, languageOptions, RELEASE_LABELS, toggleLanguage } from '../lib/format';
 import { emptyFilters, type LocationFilter, type ReleaseFilter, type TitleType } from '../lib/types';
 import { useAppData, type FilterPage } from '../state/app-data';
 import { useToast } from '../state/toast';
@@ -14,22 +14,35 @@ import { DriveIcon, MetacriticIcon, ScreenIcon } from './Icons';
 
 type Props = { visible: boolean; onClose: () => void; page: FilterPage; type: TitleType | null; search?: string };
 
-type Fields = { year: boolean; genre: boolean; location: boolean; scores: boolean; release: boolean; hidden: boolean };
+type Fields = {
+  year: boolean;
+  genre: boolean;
+  language: boolean;
+  location: boolean;
+  scores: boolean;
+  release: boolean;
+  hidden: boolean;
+};
 
-/** Which filters each page offers. Location is Home only; release status is Explore and Watchlist only. */
-export function filterFields(page: FilterPage, hasRelease: boolean): Fields {
+/**
+ * Which filters each page offers. Location is Home only; release status is Explore and Watchlist
+ * only; language is Home and Explore, once the database has title languages.
+ */
+export function filterFields(page: FilterPage, catalogue: CatalogueInfo | null): Fields {
+  const hasRelease = !!catalogue?.hasReleaseStatus;
+  const hasLanguage = !!catalogue?.hasLanguage;
   switch (page) {
     case 'home':
-      return { year: true, genre: true, location: true, scores: true, release: false, hidden: true };
+      return { year: true, genre: true, language: hasLanguage, location: true, scores: true, release: false, hidden: true };
     case 'explore':
-      return { year: true, genre: true, location: false, scores: true, release: hasRelease, hidden: false };
+      return { year: true, genre: true, language: hasLanguage, location: false, scores: true, release: hasRelease, hidden: false };
     default:
-      return { year: false, genre: false, location: false, scores: false, release: hasRelease, hidden: false };
+      return { year: false, genre: false, language: false, location: false, scores: false, release: hasRelease, hidden: false };
   }
 }
 
-export const hasFilterFields = (page: FilterPage, hasRelease: boolean) =>
-  Object.values(filterFields(page, hasRelease)).some(Boolean);
+export const hasFilterFields = (page: FilterPage, catalogue: CatalogueInfo | null) =>
+  Object.values(filterFields(page, catalogue)).some(Boolean);
 
 const RELEASE_OPTIONS: { key: ReleaseFilter; label: string }[] = [
   { key: 'upcoming', label: RELEASE_LABELS.upcoming },
@@ -43,10 +56,10 @@ const RELEASE_OPTIONS: { key: ReleaseFilter; label: string }[] = [
 
 /** Filters for one page: year, genre, location (Home only), and minimum IMDb and Metacritic scores. Applies live. */
 export function FilterSheet({ visible, onClose, page, type, search }: Props) {
-  const { filters, setFilters: setPageFilters, genres, catalogue, version, userId, bump } = useAppData();
+  const { filters, setFilters: setPageFilters, genres, languages, catalogue, version, userId, bump } = useAppData();
   const f = filters[page];
   const setFilters = (next: typeof f) => setPageFilters(page, next);
-  const show = filterFields(page, !!catalogue?.hasReleaseStatus);
+  const show = filterFields(page, catalogue);
   const toast = useToast();
   const [resultCount, setResultCount] = useState<number | null>(null);
   const [hidden, setHidden] = useState(0);
@@ -134,6 +147,27 @@ export function FilterSheet({ visible, onClose, page, type, search }: Props) {
                     style={[styles.chip, on && styles.chipOn]}
                   >
                     <Text style={styles.chipText}>{o.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Group>
+        )}
+
+        {show.language && (
+          <Group label="Language">
+            <View style={styles.chips}>
+              {(['', ...languageOptions(languages, f.languages)] as string[]).map((code) => {
+                const on = code ? f.languages.includes(code) : f.languages.length === 0;
+                return (
+                  <Pressable
+                    key={code || 'all'}
+                    onPress={() => setFilters({ ...f, languages: code ? toggleLanguage(f.languages, code) : [] })}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    style={[styles.chip, on && styles.chipOn]}
+                  >
+                    <Text style={styles.chipText}>{code ? languageName(code) : 'All'}</Text>
                   </Pressable>
                 );
               })}

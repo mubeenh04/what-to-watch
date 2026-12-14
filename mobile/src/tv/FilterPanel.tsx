@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { filterFields } from '../components/FilterSheet';
 import { countTitles } from '../lib/api';
-import { RELEASE_LABELS } from '../lib/format';
+import { languageName, languageOptions, RELEASE_LABELS, toggleLanguage } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import { fonts } from '../lib/theme';
 import { SAFE_Y, px } from '../lib/tv';
@@ -30,10 +30,10 @@ const RELEASES: ReleaseFilter[] = ['upcoming', 'premiered', 'in_cinemas', 'digit
 
 /** Filters for Home or Explore as a side panel. Changes apply straight away, like on the phone. */
 export function FilterPanel({ page, onClose }: { page: 'home' | 'explore'; onClose: () => void }) {
-  const { filters, setFilters, genres, catalogue } = useAppData();
+  const { filters, setFilters, genres, languages, catalogue } = useAppData();
   const f = filters[page];
   const set = (next: Partial<HomeFilters>) => setFilters(page, { ...f, ...next });
-  const show = filterFields(page, !!catalogue?.hasReleaseStatus);
+  const show = filterFields(page, catalogue);
   const [count, setCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -69,6 +69,20 @@ export function FilterPanel({ page, onClose }: { page: 'home' | 'explore'; onClo
             </Group>
           )}
 
+          {show.language && (
+            <Group label="Language">
+              <Chip label="All" on={f.languages.length === 0} onPress={() => set({ languages: [] })} preferred={!show.location} />
+              {languageOptions(languages, f.languages).map((code) => (
+                <Chip
+                  key={code}
+                  label={languageName(code)}
+                  on={f.languages.includes(code)}
+                  onPress={() => set({ languages: toggleLanguage(f.languages, code) })}
+                />
+              ))}
+            </Group>
+          )}
+
           {show.genre && genres.length > 0 && (
             <Group label="Genre">
               {genres.map((g, i) => {
@@ -78,7 +92,7 @@ export function FilterPanel({ page, onClose }: { page: 'home' | 'explore'; onClo
                     key={g.genre_id}
                     label={g.name}
                     on={on}
-                    preferred={!show.location && i === 0}
+                    preferred={!show.location && !show.language && i === 0}
                     onPress={() =>
                       set({ genreIds: on ? f.genreIds.filter((id) => id !== g.genre_id) : [...f.genreIds, g.genre_id] })
                     }

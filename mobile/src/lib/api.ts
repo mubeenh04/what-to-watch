@@ -6,7 +6,7 @@ import { PAGE_SIZE } from './config';
 import { toCard } from './format';
 import type { RatedMovie } from './letterboxd';
 import { displayNameFor } from './oauth-redirect';
-import type { Action, CardTitle, Genre, HomeFilters, Status, TitleRow, TitleType } from './types';
+import type { Action, CardTitle, Genre, HomeFilters, Language, Status, TitleRow, TitleType } from './types';
 
 /** A section is a user_title status: Home, Explore, Watchlist, History, Hidden or Removed. */
 export type Section = Status;
@@ -34,6 +34,13 @@ let avgScoreEnabled = false;
 /** Home hides titles whose average rating is below this. Titles with no score stay. */
 export const HOME_MIN_AVG = 5.5;
 
+/**
+ * title.original_language arrives with the original_language migration. Until then the language
+ * filter is hidden and ignored.
+ */
+let languageEnabled = false;
+export const isLanguageEnabled = () => languageEnabled;
+
 /** Extra embeds used only to filter Home by genre or location. */
 function filterEmbeds(f: HomeFilters | undefined): string {
   if (!f) return '';
@@ -55,6 +62,7 @@ function applyFilters(q: Q, f: HomeFilters | undefined): Q {
   if (f.imdbMin > 0) q = q.gte('title.imdb_rating', f.imdbMin);
   if (f.metacriticMin > 0) q = q.gte('title.metacritic_score', f.metacriticMin);
   if (f.genreIds.length) q = q.in('title.gf.genre_id', f.genreIds);
+  if (languageEnabled && f.languages.length) q = q.in('title.original_language', f.languages);
   if (releaseEnabled && f.releaseStatuses.length) {
     const known = f.releaseStatuses.filter((s) => s !== 'unknown');
     const parts = [];
@@ -309,17 +317,32 @@ export async function listGenres(client: SupabaseClient): Promise<Genre[]> {
   return (data ?? []) as Genre[];
 }
 
+/** Languages in the catalogue, most titles first. Empty if the database doesn't have them yet. */
+export async function listLanguages(client: SupabaseClient): Promise<Language[]> {
+  if (!languageEnabled) return [];
+  const { data, error } = await client.rpc('title_languages');
+  if (error) {
+    console.warn('title_languages failed:', error.message);
+    return [];
+  }
+  return ((data ?? []) as { original_language: string; titles: number }[]).map((r) => ({
+    code: r.original_language,
+    titles: Number(r.titles),
+  }));
+}
+
 export type CatalogueInfo = {
   minYear: number;
   maxYear: number;
   hasImdb: boolean;
   hasMetacritic: boolean;
   hasReleaseStatus: boolean;
+  hasLanguage: boolean;
 };
 
 /** Year range and whether any scores exist yet (they are empty until a score source is added). */
 export async function catalogueInfo(client: SupabaseClient): Promise<CatalogueInfo> {
-  const [lo, hi, imdb, meta, rel, avg] = await Promise.all([
+  const [lo, hi, imdb, meta, rel, avg, lang] = await Promise.all([
     client.from('title').select('release_year').order('release_year').limit(1),
     client.from('title').select('release_year').order('release_year', { ascending: false }).limit(1),
     client.from('title').select('title_id').not('imdb_rating', 'is', null).limit(1),
@@ -328,7 +351,10 @@ export async function catalogueInfo(client: SupabaseClient): Promise<CatalogueIn
     client.from('title').select('release_status').limit(1),
     // Fails until the avg_score migration has run.
     client.from('title').select('avg_score,low_rated').limit(1),
+    // Fails until the original_language migration has run.
+    client.from('title').select('original_language').limit(1),
   ]);
+  languageEnabled = !lang.error;
   releaseEnabled = !rel.error;
   avgScoreEnabled = !avg.error;
   for (const r of [lo, hi, imdb, meta]) if (r.error) throw r.error;
@@ -339,6 +365,7 @@ export async function catalogueInfo(client: SupabaseClient): Promise<CatalogueIn
     hasImdb: !!imdb.data?.length,
     hasMetacritic: !!meta.data?.length,
     hasReleaseStatus: releaseEnabled,
+    hasLanguage: languageEnabled,
   };
 }
 

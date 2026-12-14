@@ -19,6 +19,8 @@
 //   { "mode": "backfill", "max_titles": 400 }              next slice of the initial seed (cursor in sync_backfill)
 //   { "mode": "estimate" }                                 how many titles each seed source holds
 //   { "mode": "scores", "limit": 900 }                     IMDb + Metacritic (+ RT if OMDb has it) from OMDb
+//   { "mode": "languages", "limit": 3000 }                fill title.original_language for titles that
+//     have none (one-off backfill; unschedules its cron job when every title has one)
 //   { "mode": "omdb_probe", "imdb_id": "tt0111161" }       which rating sources OMDb returns (1 call)
 //   { "mode": "letterboxd", "limit": 150 }                 match pending letterboxd_import rows to TMDB,
 //     add missing titles, then move matched films to History (apply_letterboxd_import)
@@ -149,6 +151,7 @@ async function buildPayload(ref: Ref, providerIds: Set<number>) {
     poster_url: d.poster_path ? `${IMG}/w500${d.poster_path}` : null,
     imdb_id: d.external_ids?.imdb_id ?? d.imdb_id ?? null,
     popularity: typeof d.popularity === "number" ? d.popularity : null,
+    original_language: typeof d.original_language === "string" ? d.original_language : null,
     genres: (d.genres ?? []).map((g: any) => g.name),
     cast: castSrc.map((c: any) => ({
       tmdb_id: c.id,
@@ -436,6 +439,7 @@ async function letterboxdImport(limit: number, started: number) {
       }
       const { data: titleId, error: e1 } = await db.rpc("upsert_tmdb_title", { p: payload, p_region: REGION });
       if (e1) throw new Error(e1.message);
+      await saveLanguages([{ title_id: titleId as number, original_language: payload.original_language }]);
       if (filmUrl) await db.from("title").update({ letterboxd_url: filmUrl.slice(0, 500) }).eq("title_id", titleId);
 
       const { error: e2 } = await db.from("letterboxd_import").update({
@@ -617,6 +621,7 @@ async function localMatch(limit: number, started: number) {
       }
       const { data: titleId, error: e1 } = await db.rpc("upsert_tmdb_title", { p: payload, p_region: REGION });
       if (e1) throw new Error(e1.message);
+      await saveLanguages([{ title_id: titleId as number, original_language: payload.original_language }]);
 
       await setRows(g, {
         match_status: "matched", match_method: method, tmdb_id: ref.tmdb_id, title_type: ref.type,
@@ -704,6 +709,7 @@ async function importTitles(refs: Ref[]) {
   const errors: string[] = [];
   let skipped = 0;
   let onNetflix = 0;
+  const langs: Lang[] = [];
   const ids = await pool(dedupe(refs), CONCURRENCY, async (ref) => {
     try {
       const payload = await buildPayload(ref, trackedIds);
@@ -714,6 +720,7 @@ async function importTitles(refs: Ref[]) {
       if (payload.providers.length) onNetflix++;
       const { data, error } = await db.rpc("upsert_tmdb_title", { p: payload, p_region: REGION });
       if (error) throw new Error(error.message);
+      langs.push({ title_id: data as number, original_language: payload.original_language });
       return data as number;
     } catch (e) {
       errors.push(`${ref.type} ${ref.tmdb_id}: ${(e as Error).message}`);
@@ -721,6 +728,8 @@ async function importTitles(refs: Ref[]) {
     }
   });
   const titleIds = ids.filter((x): x is number => x !== null);
+  const langErr = await saveLanguages(langs);
+  if (langErr) errors.push(langErr);
 
   let placed = 0;
   if (titleIds.length) {
@@ -729,6 +738,58 @@ async function importTitles(refs: Ref[]) {
     else placed = data as number;
   }
   return { imported: titleIds.length, on_netflix_za: onNetflix, skipped, placed, errors: errors.slice(0, 20) };
+}
+
+// ---------- Original language ----------
+type Lang = { title_id: number; original_language: string | null };
+
+// Stores TMDB original_language (set_title_languages, migration original_language).
+// Returns an error message instead of throwing, so imports still work before that migration runs.
+async function saveLanguages(rows: Lang[]): Promise<string | null> {
+  const p = rows.filter((r) => r.original_language);
+  if (!p.length) return null;
+  const { error } = await db.rpc("set_title_languages", { p });
+  return error ? `set_title_languages: ${error.message}` : null;
+}
+
+// One-off backfill for titles imported before the language was stored. One light TMDB call
+// per title (no appended credits or providers). A title TMDB no longer has is marked 'xx'
+// (TMDB's "no language") so it isn't fetched again.
+async function languages(limit: number, started: number) {
+  const { data, error } = await db
+    .from("title")
+    .select("title_id, tmdb_id, title_type")
+    .is("original_language", null)
+    .not("tmdb_id", "is", null)
+    .order("title_id")
+    .limit(limit);
+  if (error) throw error;
+  if (!data.length) {
+    await db.rpc("finish_language_backfill");
+    return { checked: 0, updated: 0, done: true, errors: [] };
+  }
+  const errors: string[] = [];
+  let stopped = false;
+  const rows = await pool(data, CONCURRENCY, async (t): Promise<Lang | null> => {
+    if (stopped || Date.now() - started > BUDGET_MS) { stopped = true; return null; }
+    try {
+      const d = await tmdb(`/${tmdbKind(t.title_type as TitleType)}/${t.tmdb_id}`);
+      return { title_id: t.title_id as number, original_language: d.original_language || "xx" };
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (msg.startsWith("TMDB 404")) return { title_id: t.title_id as number, original_language: "xx" };
+      errors.push(`${t.title_type} ${t.tmdb_id}: ${msg}`);
+      return null;
+    }
+  });
+  const found = rows.filter((r): r is Lang => r !== null);
+  let updated = 0;
+  for (let i = 0; i < found.length; i += 500) {
+    const { data: n, error: e2 } = await db.rpc("set_title_languages", { p: found.slice(i, i + 500) });
+    if (e2) { errors.push(`set_title_languages: ${e2.message}`); break; }
+    updated += n as number;
+  }
+  return { checked: data.length, updated, done: false, stopped_early: stopped, errors: errors.slice(0, 20) };
 }
 
 // Callers send either the service role key, or x-sync-secret matching the
@@ -788,6 +849,10 @@ Deno.serve(async (req) => {
     if (mode === "scores") {
       const limit = Math.min(Math.max(Number(body.limit ?? 900), 1), 1000);
       return json({ mode, ...await scores(limit, started) });
+    }
+    if (mode === "languages") {
+      const limit = Math.min(Math.max(Number(body.limit ?? 3000), 1), 5000);
+      return json({ mode, ...await languages(limit, started) });
     }
     if (mode === "omdb_probe") {
       // Diagnostic: show which rating sources OMDb returns for one IMDb id (1 OMDb call).
