@@ -99,6 +99,8 @@ export type HomeFilters = {
   imdbMin: number;
   metacriticMin: number;
   releaseStatuses: ReleaseFilter[];
+  /** Original languages (ISO 639-1, e.g. 'en'). Empty means all languages. */
+  languages: string[];
 };
 
 export const emptyFilters: HomeFilters = {
@@ -109,6 +111,12 @@ export const emptyFilters: HomeFilters = {
   imdbMin: 0,
   metacriticMin: 0,
   releaseStatuses: [],
+  languages: [],
 };
+
+/** Home and Explore start on English every time the app opens. */
+export const DEFAULT_LANGUAGES = ['en'];
+
+export type Language = { code: string; titles: number };
 
 export type Genre = { genre_id: number; name: string };

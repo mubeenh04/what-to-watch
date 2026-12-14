@@ -2,10 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { View } from 'react-native';
 
-import { catalogueInfo, countTitles, listGenres, type CatalogueInfo } from '../lib/api';
+import { catalogueInfo, countTitles, listGenres, listLanguages, type CatalogueInfo } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { colors } from '../lib/theme';
-import { emptyFilters, type Genre, type HomeFilters } from '../lib/types';
+import { DEFAULT_LANGUAGES, emptyFilters, type Genre, type HomeFilters, type Language } from '../lib/types';
 
 export type FilterPage = 'home' | 'explore' | 'watchlist';
 
@@ -18,6 +18,8 @@ type AppData = {
   filters: Record<FilterPage, HomeFilters>;
   setFilters: (page: FilterPage, f: HomeFilters) => void;
   genres: Genre[];
+  /** Languages for the language filter, most titles first. */
+  languages: Language[];
   catalogue: CatalogueInfo | null;
   watchlistCount: number;
 };
@@ -33,6 +35,7 @@ export function AppDataProvider({ userId, children }: { userId: string; children
   });
   const setFilters = useCallback((page: FilterPage, f: HomeFilters) => setAll((prev) => ({ ...prev, [page]: f })), []);
   const [genres, setGenres] = useState<Genre[]>([]);
+  const [languages, setLanguages] = useState<Language[]>([]);
   const [catalogue, setCatalogue] = useState<CatalogueInfo | null>(null);
   // Lists wait for the catalogue check, which also decides whether release columns exist yet.
   const [ready, setReady] = useState(false);
@@ -45,7 +48,20 @@ export function AppDataProvider({ userId, children }: { userId: string; children
       .then(setGenres)
       .catch(() => {});
     catalogueInfo(supabase)
-      .then(setCatalogue)
+      .then((info) => {
+        setCatalogue(info);
+        if (!info.hasLanguage) return;
+        // Home and Explore open on English each time the app starts. Filters live in memory
+        // only, so this is the state on every open; the user can switch to All or others.
+        setAll((prev) => ({
+          ...prev,
+          home: { ...prev.home, languages: DEFAULT_LANGUAGES },
+          explore: { ...prev.explore, languages: DEFAULT_LANGUAGES },
+        }));
+        listLanguages(supabase)
+          .then(setLanguages)
+          .catch(() => {});
+      })
       .catch(() => {})
       .finally(() => setReady(true));
   }, []);
@@ -57,8 +73,8 @@ export function AppDataProvider({ userId, children }: { userId: string; children
   }, [version]);
 
   const value = useMemo(
-    () => ({ userId, version, bump, filters, setFilters, genres, catalogue, watchlistCount }),
-    [userId, version, bump, filters, setFilters, genres, catalogue, watchlistCount],
+    () => ({ userId, version, bump, filters, setFilters, genres, languages, catalogue, watchlistCount }),
+    [userId, version, bump, filters, setFilters, genres, languages, catalogue, watchlistCount],
   );
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.app }} />;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

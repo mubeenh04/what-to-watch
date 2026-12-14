@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { countTitles, type Section } from '../lib/api';
-import { activeFilterCount, RELEASE_LABELS } from '../lib/format';
+import { activeFilterCount, languageName, RELEASE_LABELS } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import { colors, fonts } from '../lib/theme';
 import { emptyFilters, type HomeFilters, type TitleType } from '../lib/types';
@@ -35,7 +35,7 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
   const pager = useRef<PagerHandle>(null);
   const tab = tabs[tabIndex] ?? tabs[0];
   const hasSearch = page === 'home';
-  const hasFilters = hasFilterFields(page, !!catalogue?.hasReleaseStatus);
+  const hasFilters = hasFilterFields(page, catalogue);
   const filters = allFilters[page];
   const setFilters = useCallback((f: HomeFilters) => setPageFilters(page, f), [page, setPageFilters]);
   const nFilters = hasFilters ? activeFilterCount(filters) : 0;
@@ -238,6 +238,12 @@ function ActiveFilters({
       key: 'g' + id,
       label: genres.find((g) => g.genre_id === id)?.name ?? 'Genre',
       clear: () => ({ ...filters, genreIds: filters.genreIds.filter((g) => g !== id) }),
+    });
+  for (const code of filters.languages)
+    chips.push({
+      key: 'lang' + code,
+      label: languageName(code),
+      clear: () => ({ ...filters, languages: filters.languages.filter((c) => c !== code) }),
     });
   if (filters.location !== 'all')
     chips.push({
