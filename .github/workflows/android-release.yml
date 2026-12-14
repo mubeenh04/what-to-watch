@@ -125,6 +125,10 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         if: steps.plan.outputs.kind == 'apk'
+        with:
+          # The default also installs the old "tools" package, which Google has removed, so
+          # sdkmanager fails. Gradle fetches the platforms and build tools it needs.
+          packages: platform-tools
 
       - name: Build signed APK
         if: steps.plan.outputs.kind == 'apk'
