@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { listTitles, moveTitle, setRating, StaleMoveError, type Section } from '../lib/api';
 import { supabase } from '../lib/supabase';
-import type { Action, CardTitle, HomeFilters, Status, TitleType } from '../lib/types';
+import type { Action, CardTitle, HomeFilters, Status, TitleSort, TitleType } from '../lib/types';
 import { useAppData } from './app-data';
 import { useToast } from './toast';
 
@@ -23,6 +23,7 @@ type Opts = {
   type: TitleType | null;
   filters?: HomeFilters;
   search?: string;
+  sort?: TitleSort;
   /** Page size; the TV loads a little more at a time. */
   limit?: number;
 };
@@ -31,7 +32,7 @@ type Opts = {
  * One section's titles: first page, more on demand, and moves with Undo. A move drops the card
  * straight away and puts it back if saving fails. Used by the phone's TitleList and the TV pages.
  */
-export function useTitles({ section, type, filters, search, limit }: Opts) {
+export function useTitles({ section, type, filters, search, sort, limit }: Opts) {
   const { userId, version, bump } = useAppData();
   const toast = useToast();
   const [items, setItems] = useState<CardTitle[]>([]);
@@ -52,7 +53,7 @@ export function useTitles({ section, type, filters, search, limit }: Opts) {
       else setLoading(true);
       setError(null);
       try {
-        const res = await listTitles(supabase, { section, type, filters, search, offset: 0, limit });
+        const res = await listTitles(supabase, { section, type, filters, search, sort, offset: 0, limit });
         if (id !== request.current) return;
         setItems(res.items);
         setHasMore(res.hasMore);
@@ -66,7 +67,7 @@ export function useTitles({ section, type, filters, search, limit }: Opts) {
         }
       }
     },
-    [section, type, filters, search, limit],
+    [section, type, filters, search, sort, limit],
   );
 
   // Reload when the tab, filters or (someone else's) moves change.
@@ -86,7 +87,7 @@ export function useTitles({ section, type, filters, search, limit }: Opts) {
     const id = request.current;
     setLoadingMore(true);
     try {
-      const res = await listTitles(supabase, { section, type, filters, search, offset: items.length, limit });
+      const res = await listTitles(supabase, { section, type, filters, search, sort, offset: items.length, limit });
       if (id !== request.current) return;
       setItems((prev) => {
         const seen = new Set(prev.map((i) => i.id));
@@ -98,7 +99,7 @@ export function useTitles({ section, type, filters, search, limit }: Opts) {
     } finally {
       setLoadingMore(false);
     }
-  }, [hasMore, loadingMore, loading, section, type, filters, search, items.length, limit]);
+  }, [hasMore, loadingMore, loading, section, type, filters, search, sort, items.length, limit]);
 
   /** Moves a title out of this list. Resolves true once saved. */
   const move = useCallback(

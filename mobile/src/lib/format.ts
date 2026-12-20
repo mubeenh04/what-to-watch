@@ -1,4 +1,4 @@
-import type { CardTitle, HomeFilters, Language, ReleaseInfo, ReleaseStatus, ReleaseType, TitleRow, WhereToWatch } from './types';
+import type { CardTitle, HomeFilters, Language, ReleaseInfo, ReleaseStatus, ReleaseType, TitleRow, WhereToWatch, SortKey, TitleSort } from './types';
 
 export const MAX_SYNOPSIS_WORDS = 50;
 
@@ -236,4 +236,22 @@ export function releaseInfo(row: TitleRow, now = new Date()): ReleaseInfo | null
   if (since) bits.push(`Since ${shortDate(since, now)}`);
   if (next) bits.push(`${NEXT_LABELS[next.type]} on ${shortDate(next.date, now)}`);
   return { status, label: RELEASE_LABELS[status], detail: bits.length ? bits.join(' · ') : null };
+}
+
+const CARD_VALUE: Record<SortKey, (c: CardTitle) => number | null> = {
+  year: (c) => c.year,
+  imdb: (c) => c.imdb,
+  metacritic: (c) => c.metacritic,
+};
+
+/** The same order as orderFor, for lists already in memory (search results). */
+export function sortCards(items: CardTitle[], sort: NonNullable<TitleSort>): CardTitle[] {
+  const value = CARD_VALUE[sort.key];
+  const sign = sort.dir === 'asc' ? 1 : -1;
+  return [...items].sort((a, b) => {
+    const va = value(a);
+    const vb = value(b);
+    if (va === null || vb === null) return va === vb ? 0 : va === null ? 1 : -1;
+    return (va - vb) * sign;
+  });
 }

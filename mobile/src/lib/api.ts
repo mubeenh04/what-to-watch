@@ -3,10 +3,21 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 
 import { PAGE_SIZE } from './config';
-import { toCard } from './format';
+import { sortCards, toCard } from './format';
 import type { RatedMovie } from './letterboxd';
 import { displayNameFor } from './oauth-redirect';
-import type { Action, CardTitle, Genre, HomeFilters, Language, Status, TitleRow, TitleType } from './types';
+import type {
+  Action,
+  CardTitle,
+  Genre,
+  HomeFilters,
+  Language,
+  SortKey,
+  Status,
+  TitleRow,
+  TitleSort,
+  TitleType,
+} from './types';
 
 /** A section is a user_title status: Home, Explore, Watchlist, History, Hidden or Removed. */
 export type Section = Status;
@@ -95,7 +106,7 @@ function sectionQuery(
       ? `title_id,status,status_changed_at,watched_at,user_rating,recommendation_reason,title!inner(${titleFields()}${filterEmbeds(f)})`
       : select === 'ids'
         ? // Only what ordering and filtering need: no genre, cast or availability lists.
-          `title_id,title!inner(title_type,release_year${avgScoreEnabled ? ',avg_score' : ''}${filterEmbeds(f)})`
+          `title_id,title!inner(title_type,release_year,imdb_rating,metacritic_score${avgScoreEnabled ? ',avg_score' : ''}${filterEmbeds(f)})`
         : `title_id,title!inner(title_type${filterEmbeds(f)})`;
   let q: Q = client
     .from('user_title')
@@ -108,7 +119,20 @@ function sectionQuery(
   return applyFilters(q, f);
 }
 
-function orderFor(q: Q, section: Section): Q {
+const SORT_COLUMN: Record<SortKey, string> = {
+  year: 'title(release_year)',
+  imdb: 'title(imdb_rating)',
+  metacritic: 'title(metacritic_score)',
+};
+
+function orderFor(q: Q, section: Section, sort?: TitleSort): Q {
+  if (sort) {
+    // Chosen sort from the chips. Titles without that score go last either way.
+    const ascending = sort.dir === 'asc';
+    q = q.order(SORT_COLUMN[sort.key], { ascending, nullsFirst: false });
+    if (sort.key !== 'year') q = q.order('title(release_year)', { ascending: false });
+    return q.order('title_id');
+  }
   switch (section) {
     case 'history':
       return q.order('watched_at', { ascending: false, nullsFirst: false }).order('title_id');
@@ -178,6 +202,8 @@ export type ListOpts = {
   type: TitleType | null;
   filters?: HomeFilters;
   search?: string;
+  /** Chosen sort; leave out for the section's own order. */
+  sort?: TitleSort;
   offset?: number;
   limit?: number;
 };
@@ -196,7 +222,9 @@ export async function listTitles(
     if (error) throw error;
     const rank = new Map(ids.map((id, i) => [id, i]));
     const rows = ((data ?? []) as TitleRow[]).sort((a, b) => rank.get(a.title_id)! - rank.get(b.title_id)!);
-    return { items: rows.map(toCard), hasMore: false };
+    const items = rows.map(toCard);
+    // Best match first, unless a sort is chosen: then sort the matches (stable, so ties keep match order).
+    return { items: opts.sort ? sortCards(items, opts.sort) : items, hasMore: false };
   }
   const offset = opts.offset ?? 0;
   const limit = opts.limit ?? PAGE_SIZE;
@@ -204,7 +232,7 @@ export async function listTitles(
   // and availability embeds makes PostgREST build those embeds for every title in the section
   // before it can sort and keep one page: about 10 seconds for Explore's ~25k titles. So first
   // pick the page's ids with a slim query, then load the full cards for just those ids.
-  const idQuery = orderFor(sectionQuery(client, opts.section, opts.type, opts.filters, 'ids'), opts.section);
+  const idQuery = orderFor(sectionQuery(client, opts.section, opts.type, opts.filters, 'ids'), opts.section, opts.sort);
   const { data: idRows, error: idErr } = await idQuery.range(offset, offset + limit - 1);
   if (idErr) throw idErr;
   const ids = ((idRows ?? []) as { title_id: number }[]).map((r) => r.title_id);

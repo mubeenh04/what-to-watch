@@ -13,7 +13,7 @@ import {
 
 import type { Section } from '../lib/api';
 import { colors, fonts } from '../lib/theme';
-import type { Action, CardTitle, HomeFilters, TitleType } from '../lib/types';
+import type { Action, CardTitle, HomeFilters, TitleSort, TitleType } from '../lib/types';
 import { useTitles } from '../state/use-titles';
 import { TitleCard, type CardKind } from './TitleCard';
 
@@ -30,16 +30,18 @@ type Props = {
   kind: CardKind;
   filters?: HomeFilters;
   search?: string;
+  sort?: TitleSort;
   hasActiveFilters?: boolean;
   onClearFilters?: () => void;
 };
 
-export function TitleList({ section, type, kind, filters, search, hasActiveFilters, onClearFilters }: Props) {
+export function TitleList({ section, type, kind, filters, search, sort, hasActiveFilters, onClearFilters }: Props) {
   const { items, loading, refreshing, loadingMore, error, load, loadMore, move, rate } = useTitles({
     section,
     type,
     filters,
     search,
+    sort,
   });
 
   const onAction = useCallback(
@@ -71,7 +73,15 @@ export function TitleList({ section, type, kind, filters, search, hasActiveFilte
     <FlatList
       data={items}
       keyExtractor={(i) => String(i.id)}
-      renderItem={({ item }) => <TitleCard item={item} kind={kind} onAction={onAction} onRate={kind === 'history' ? onRate : undefined} />}
+      renderItem={({ item }) => (
+        <TitleCard
+          item={item}
+          kind={kind}
+          sortedBy={sort?.key}
+          onAction={onAction}
+          onRate={kind === 'history' ? onRate : undefined}
+        />
+      )}
       contentContainerStyle={styles.list}
       ItemSeparatorComponent={Separator}
       onEndReached={loadMore}
