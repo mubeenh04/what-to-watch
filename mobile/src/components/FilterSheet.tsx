@@ -1,15 +1,16 @@
-import Slider from '@react-native-community/slider';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { countTitles, hiddenCount, unhideAll, type CatalogueInfo } from '../lib/api';
+import { countTitles, hiddenCount, unhideAll, yearHistogram, type CatalogueInfo } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { colors, fonts } from '../lib/theme';
 import { languageName, languageOptions, RELEASE_LABELS, toggleLanguage } from '../lib/format';
+import { barHeights, yearBins } from '../lib/slider';
 import { emptyFilters, type LocationFilter, type ReleaseFilter, type TitleType } from '../lib/types';
 import { useAppData, type FilterPage } from '../state/app-data';
 import { useToast } from '../state/toast';
 import { BottomSheet } from './BottomSheet';
+import { ScoreSlider, YearHistogramSlider } from './FilterSliders';
 import { DriveIcon, MetacriticIcon, ScreenIcon } from './Icons';
 
 type Props = { visible: boolean; onClose: () => void; page: FilterPage; type: TitleType | null; search?: string };
@@ -63,6 +64,12 @@ export function FilterSheet({ visible, onClose, page, type, search }: Props) {
   const toast = useToast();
   const [resultCount, setResultCount] = useState<number | null>(null);
   const [hidden, setHidden] = useState(0);
+  // While a slider is being dragged the drawer mustn't scroll under the finger.
+  const [dragging, setDragging] = useState(false);
+  const [liveImdb, setLiveImdb] = useState<number | null>(null);
+  const [liveMeta, setLiveMeta] = useState<number | null>(null);
+  const [yearCounts, setYearCounts] = useState<number[] | null>(null);
+  const drag = { onDragStart: () => setDragging(true), onDragEnd: () => setDragging(false) };
 
   const minYear = catalogue?.minYear ?? 1900;
   const maxYear = catalogue?.maxYear ?? new Date().getFullYear();
@@ -82,6 +89,27 @@ export function FilterSheet({ visible, onClose, page, type, search }: Props) {
       clearTimeout(t);
     };
   }, [visible, f, type, version, page, search]);
+
+  const bins = useMemo(() => yearBins(minYear, maxYear), [minYear, maxYear]);
+  const heights = useMemo(() => (yearCounts ? barHeights(yearCounts) : []), [yearCounts]);
+  // The bars count titles with every filter but the year applied, so they only reload when
+  // another filter changes, not while the years themselves move.
+  const { yearFrom: _yf, yearTo: _yt, ...otherFilters } = f;
+  const otherKey = JSON.stringify(otherFilters);
+  useEffect(() => {
+    if (!visible || !show.year) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      yearHistogram(supabase, page, type, f, bins, search)
+        .then((c) => !cancelled && setYearCounts(c))
+        .catch(() => !cancelled && setYearCounts(null));
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, show.year, otherKey, type, version, page, search, bins]);
 
   useEffect(() => {
     if (visible && show.hidden)
@@ -127,7 +155,7 @@ export function FilterSheet({ visible, onClose, page, type, search }: Props) {
         </Pressable>
       }
     >
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={styles.body} scrollEnabled={!dragging}>
         {show.release && (
           <Group label="Release">
             <View style={styles.chips}>
@@ -176,26 +204,17 @@ export function FilterSheet({ visible, onClose, page, type, search }: Props) {
         )}
 
         {show.year && (
-          <Group label="Year" value={`${from}–${to}`}>
-            <Text style={styles.sliderLabel}>From</Text>
-            <Slider
-              minimumValue={minYear}
-              maximumValue={maxYear}
-              step={1}
-              value={from}
-              onSlidingComplete={(v) => setYears(Math.round(v), Math.max(Math.round(v), to))}
-              {...sliderColors}
-              accessibilityLabel="From year"
-            />
-            <Text style={styles.sliderLabel}>To</Text>
-            <Slider
-              minimumValue={minYear}
-              maximumValue={maxYear}
-              step={1}
-              value={to}
-              onSlidingComplete={(v) => setYears(Math.min(from, Math.round(v)), Math.round(v))}
-              {...sliderColors}
-              accessibilityLabel="To year"
+          <Group label="Year" value={f.yearFrom === null && f.yearTo === null ? 'Any' : undefined}>
+            <YearHistogramSlider
+              min={minYear}
+              max={maxYear}
+              from={from}
+              to={to}
+              onChange={setYears}
+              counts={yearCounts}
+              bins={bins}
+              heights={heights}
+              {...drag}
             />
           </Group>
         )}
@@ -269,18 +288,21 @@ export function FilterSheet({ visible, onClose, page, type, search }: Props) {
                 </View>
               }
               value={
-                catalogue?.hasImdb === false ? 'Not available yet' : f.imdbMin > 0 ? `${f.imdbMin.toFixed(1)}+` : 'Any'
+                catalogue?.hasImdb === false ? 'Not available yet' : formatImdb(liveImdb ?? f.imdbMin)
               }
             >
-              <Slider
-                minimumValue={0}
-                maximumValue={9}
+              <ScoreSlider
+                min={0}
+                max={9}
                 step={0.5}
                 value={f.imdbMin}
                 disabled={catalogue?.hasImdb === false}
-                onSlidingComplete={(v) => setFilters({ ...f, imdbMin: v })}
-                {...sliderColors}
-                accessibilityLabel="Minimum IMDb score"
+                onChange={(v) => setFilters({ ...f, imdbMin: v })}
+                onLive={setLiveImdb}
+                format={formatImdb}
+                ticks={IMDB_TICKS}
+                label="Minimum IMDb score"
+                {...drag}
               />
             </Group>
 
@@ -294,20 +316,21 @@ export function FilterSheet({ visible, onClose, page, type, search }: Props) {
               value={
                 catalogue?.hasMetacritic === false
                   ? 'Not available yet'
-                  : f.metacriticMin > 0
-                    ? `${f.metacriticMin}+`
-                    : 'Any'
+                  : formatMeta(liveMeta ?? f.metacriticMin)
               }
             >
-              <Slider
-                minimumValue={0}
-                maximumValue={100}
+              <ScoreSlider
+                min={0}
+                max={100}
                 step={5}
                 value={f.metacriticMin}
                 disabled={catalogue?.hasMetacritic === false}
-                onSlidingComplete={(v) => setFilters({ ...f, metacriticMin: v })}
-                {...sliderColors}
-                accessibilityLabel="Minimum Metacritic score"
+                onChange={(v) => setFilters({ ...f, metacriticMin: v })}
+                onLive={setLiveMeta}
+                format={formatMeta}
+                ticks={META_TICKS}
+                label="Minimum Metacritic score"
+                {...drag}
               />
             </Group>
             {(catalogue?.hasImdb === false || catalogue?.hasMetacritic === false) && (
@@ -346,11 +369,22 @@ export function FilterSheet({ visible, onClose, page, type, search }: Props) {
   );
 }
 
-const sliderColors = {
-  minimumTrackTintColor: colors.red,
-  maximumTrackTintColor: colors.line,
-  thumbTintColor: colors.red,
-};
+const formatImdb = (v: number) => (v > 0 ? `${v.toFixed(1)}+` : 'Any');
+const formatMeta = (v: number) => (v > 0 ? `${v}+` : 'Any');
+const IMDB_TICKS: [number, string][] = [
+  [0, 'Any'],
+  [3, '3'],
+  [5, '5'],
+  [7, '7'],
+  [9, '9'],
+];
+const META_TICKS: [number, string][] = [
+  [0, 'Any'],
+  [25, '25'],
+  [50, '50'],
+  [75, '75'],
+  [100, '100'],
+];
 
 function Group({ label, value, children }: { label: React.ReactNode; value?: string; children: React.ReactNode }) {
   return (
@@ -380,7 +414,6 @@ const styles = StyleSheet.create({
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   label: { color: colors.muted, fontFamily: fonts.bodyBold, fontSize: 11, letterSpacing: 1.3 },
   value: { color: colors.text, fontFamily: fonts.bodySemi, fontSize: 13, fontVariant: ['tabular-nums'] },
-  sliderLabel: { color: colors.muted, fontFamily: fonts.body, fontSize: 12, marginBottom: -4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: {
     backgroundColor: colors.surface2,
