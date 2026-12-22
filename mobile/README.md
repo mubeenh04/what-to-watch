@@ -64,7 +64,7 @@ only while it is still in the section the card came from, and logs the move in
 | Watchlist | Mark downloaded → Home |
 | History | Star rating (half stars), Open on Letterboxd. Ratings export from About as a Letterboxd import CSV |
 
-Search (Home): fuzzy matching on titles and the top-billed actors, so typos still match. It uses
+Search (Home and Explore): fuzzy matching on titles and the top-billed actors, so typos still match. It uses
 the database function `search_my_titles` (migration `20261126194000_title_search.sql`, already
 applied). If that function is missing, the app falls back to a plain "name contains" search.
 

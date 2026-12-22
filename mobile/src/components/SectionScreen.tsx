@@ -35,7 +35,7 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
   const [search, setSearch] = useState('');
   const pager = useRef<PagerHandle>(null);
   const tab = tabs[tabIndex] ?? tabs[0];
-  const hasSearch = page === 'home';
+  const hasSearch = page === 'home' || page === 'explore';
   const hasFilters = hasFilterFields(page, catalogue);
   const filters = allFilters[page];
   const setFilters = useCallback((f: HomeFilters) => setPageFilters(page, f), [page, setPageFilters]);
