@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { StarRating } from './StarRating';
@@ -29,10 +29,15 @@ export type CardKind = 'home' | 'explore' | 'watchlist' | 'history';
 type Props = {
   item: CardTitle;
   kind: CardKind;
-  onAction: (item: CardTitle, action: Action) => void;
+  /** `top` is where the card sits in the window, for the rating dialog to lift it from. */
+  onAction?: (item: CardTitle, action: Action, top?: number) => void;
   onRate?: (item: CardTitle, rating: number | null) => void;
   /** The list's chosen sort; that score gets a light outline. */
   sortedBy?: SortKey;
+  /** Leaves out the buttons: the card as shown at the top of the rating dialog. */
+  bare?: boolean;
+  /** Hides the card but keeps its place, while the rating dialog shows it. */
+  lifted?: boolean;
 };
 
 const TAG: Record<CardKind, string | null> = { home: null, explore: 'New to you', watchlist: 'To get', history: 'Watched' };
@@ -194,9 +199,14 @@ function ActionButton({ label, icon, onPress, variant = 'default', style }: BtnP
   );
 }
 
-function TitleCardInner({ item, kind, onAction, onRate, sortedBy }: Props) {
+function TitleCardInner({ item, kind, onAction, onRate, sortedBy, bare, lifted }: Props) {
   const [open, setOpen] = useState(false);
-  const act = (a: Action) => () => onAction(item, a);
+  const card = useRef<ComponentRef<typeof View>>(null);
+  const act = (a: Action) => () => onAction?.(item, a);
+  const watched = () => {
+    if (card.current) card.current.measureInWindow((_x, y) => onAction?.(item, 'watched', y));
+    else onAction?.(item, 'watched');
+  };
 
   let meta: ReactNode = null;
   let actions: ReactNode = null;
@@ -213,7 +223,7 @@ function TitleCardInner({ item, kind, onAction, onRate, sortedBy }: Props) {
     );
     actions = (
       <View style={styles.actions}>
-        <ActionButton label="Watched" icon={<CheckIcon color={colors.text} />} onPress={act('watched')} />
+        <ActionButton label="Watched" icon={<CheckIcon color={colors.text} />} onPress={watched} />
         <ActionButton label="Hide" icon={<EyeOffIcon color={colors.text} />} onPress={act('hide')} />
       </View>
     );
@@ -223,7 +233,7 @@ function TitleCardInner({ item, kind, onAction, onRate, sortedBy }: Props) {
       <View style={styles.actionsCol}>
         <ActionButton label="Add to Watchlist" variant="primary" icon={<PlusIcon />} onPress={act('watchlist')} />
         <View style={styles.actions}>
-          <ActionButton label="Watched" icon={<CheckIcon color={colors.text} />} onPress={act('watched')} />
+          <ActionButton label="Watched" icon={<CheckIcon color={colors.text} />} onPress={watched} />
           <ActionButton label="Remove" icon={<BanIcon color={colors.text} />} onPress={act('remove')} />
         </View>
       </View>
@@ -260,7 +270,7 @@ function TitleCardInner({ item, kind, onAction, onRate, sortedBy }: Props) {
   }
 
   return (
-    <View style={styles.card}>
+    <View ref={card} collapsable={false} style={[styles.card, bare && styles.cardBare, lifted && styles.cardLifted]}>
       <Poster item={item} kind={kind} />
       <View style={styles.body}>
         <Text style={styles.title}>
@@ -288,7 +298,7 @@ function TitleCardInner({ item, kind, onAction, onRate, sortedBy }: Props) {
         )}
         {(kind === 'explore' || kind === 'watchlist') && item.release && <ReleaseRow release={item.release} />}
         <View style={styles.meta}>{meta}</View>
-        {actions}
+        {!bare && actions}
       </View>
     </View>
   );
@@ -298,6 +308,8 @@ export const TitleCard = memo(TitleCardInner);
 
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden', flexDirection: 'row' },
+  cardBare: { borderRadius: 0 },
+  cardLifted: { opacity: 0 },
   poster: { width: 112, minHeight: 168, justifyContent: 'flex-end', overflow: 'hidden' },
   posterDim: { opacity: 0.75 },
   posterShade: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(27,27,30,0.25)' },
