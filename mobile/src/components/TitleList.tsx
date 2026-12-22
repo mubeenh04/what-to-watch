@@ -17,6 +17,7 @@ import type { Action, CardTitle, HomeFilters, TitleSort, TitleType } from '../li
 import { useTitles } from '../state/use-titles';
 import { RateDialog } from './RateDialog';
 import { TitleCard, type CardKind } from './TitleCard';
+import { WhereDialog } from './WhereDialog';
 
 export const EMPTY_TEXT: Record<CardKind, string> = {
   home: 'Nothing here yet. Titles on Netflix or your drives show up here.',
@@ -47,6 +48,9 @@ export function TitleList({ section, type, kind, filters, search, sort, hasActiv
 
   // The title Watched was tapped on: its card is up in the rating dialog until it's rated or skipped.
   const [rating, setRating] = useState<{ item: CardTitle; top?: number } | null>(null);
+
+  // Explore: the title whose streaming services are being shown.
+  const [where, setWhere] = useState<CardTitle | null>(null);
 
   const onAction = useCallback(
     (item: CardTitle, action: Action, top?: number) => {
@@ -105,6 +109,7 @@ export function TitleList({ section, type, kind, filters, search, sort, hasActiv
             lifted={rating?.item.id === item.id}
             onAction={onAction}
             onRate={kind === 'history' ? onRate : undefined}
+            onWhere={kind === 'explore' ? setWhere : undefined}
           />
         )}
         contentContainerStyle={styles.list}
@@ -157,6 +162,7 @@ export function TitleList({ section, type, kind, filters, search, sort, hasActiv
         }
       />
       {dialog}
+      {where && <WhereDialog key={where.id} item={where} onClose={() => setWhere(null)} />}
     </>
   );
 }

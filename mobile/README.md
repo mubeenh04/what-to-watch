@@ -60,13 +60,18 @@ only while it is still in the section the card came from, and logs the move in
 | Section | Buttons |
 | --- | --- |
 | Home | Watched → rating dialog (optional) → History, Hide → Hidden (Filters → "Show again" brings hidden titles back) |
-| Explore | Add to Watchlist, Watched → rating dialog (optional) → History, Remove → block list (never recommended again) |
+| Explore | Add to Watchlist, Where to watch → South African streaming services (dialog), Watched → rating dialog (optional) → History, Remove → block list (never recommended again) |
 | Watchlist | Mark downloaded → Home |
 | History | Star rating (half stars), Open on Letterboxd. Ratings export from About as a Letterboxd import CSV |
 
 Search (Home and Explore): fuzzy matching on titles and the top-billed actors, so typos still match. It uses
 the database function `search_my_titles` (migration `20261126194000_title_search.sql`, already
 applied). If that function is missing, the app falls back to a plain "name contains" search.
+
+Where to watch (Explore): looks the title up live through the Edge Function `where-to-watch`
+(TMDB's South African data, from JustWatch; no rent or buy). It stores nothing, so it never moves a
+title to Home. DStv isn't in that data. Neither is Disney+ South Africa, so a title on Disney+ in the
+UK, Australia and New Zealand is shown there as "Likely".
 
 Release status (Explore and Watchlist): cards show e.g. "In cinemas only · Since 14 Nov · Digital on
 3 Dec", and the filters can pick statuses. It switches on by itself once the release_status
