@@ -475,3 +475,36 @@ export async function listRatedMovies(client: SupabaseClient): Promise<RatedMovi
   }
   return out;
 }
+
+/**
+ * How many titles in a section fall in each year bin, with every other filter applied (the
+ * year filter itself is ignored). Feeds the bars above the year slider. One count request per
+ * bin, a few at a time.
+ */
+export async function yearHistogram(
+  client: SupabaseClient,
+  section: Section,
+  type: TitleType | null,
+  filters: HomeFilters,
+  bins: { from: number; to: number }[],
+  search?: string,
+): Promise<number[]> {
+  let ids: number[] | undefined;
+  if (search?.trim()) {
+    ids = await searchTitleIds(client, search.trim(), section, type);
+    if (!ids.length) return bins.map(() => 0);
+  }
+  const counts: number[] = new Array(bins.length).fill(0);
+  const BATCH = 8;
+  for (let i = 0; i < bins.length; i += BATCH) {
+    await Promise.all(
+      bins.slice(i, i + BATCH).map(async (b, j) => {
+        const f = { ...filters, yearFrom: b.from, yearTo: b.to };
+        const { count, error } = await sectionQuery(client, section, type, f, 'count', ids);
+        if (error) throw error;
+        counts[i + j] = count ?? 0;
+      }),
+    );
+  }
+  return counts;
+}
