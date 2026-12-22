@@ -157,14 +157,41 @@ function orderFor(q: Q, section: Section, sort?: TitleSort): Q {
   }
 }
 
-export const SEARCH_LIMIT = 100;
+/**
+ * Most matches one search returns; search_my_titles allows no more than 200. Filters apply after
+ * this cut, so it's as high as it goes: Explore is large and opens filtered to English.
+ */
+export const SEARCH_LIMIT = 200;
+
+/** Searches still running, so callers that ask for the same one at the same time share it. */
+const runningSearches = new WeakMap<SupabaseClient, Map<string, Promise<number[]>>>();
 
 /**
  * Fuzzy search through the database function search_my_titles (typos and partial words match).
  * Returns title ids, best match first. Falls back to a plain "name contains" match if the
  * function isn't available.
+ *
+ * Each pause in typing asks twice per tab, once for the list and once for its count, so searches
+ * in flight are shared. Finished ones aren't kept: titles move between sections.
  */
-export async function searchTitleIds(
+export function searchTitleIds(
+  client: SupabaseClient,
+  query: string,
+  section: Section,
+  type: TitleType | null,
+): Promise<number[]> {
+  let running = runningSearches.get(client);
+  if (!running) runningSearches.set(client, (running = new Map()));
+  const searches = running;
+  const key = JSON.stringify([query, section, type]);
+  const existing = searches.get(key);
+  if (existing) return existing;
+  const search = runSearch(client, query, section, type).finally(() => searches.delete(key));
+  searches.set(key, search);
+  return search;
+}
+
+async function runSearch(
   client: SupabaseClient,
   query: string,
   section: Section,
