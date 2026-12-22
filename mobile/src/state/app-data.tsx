@@ -5,7 +5,14 @@ import { View } from 'react-native';
 import { catalogueInfo, countTitles, listGenres, listLanguages, type CatalogueInfo } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { colors } from '../lib/theme';
-import { DEFAULT_LANGUAGES, emptyFilters, type Genre, type HomeFilters, type Language } from '../lib/types';
+import {
+  DEFAULT_LANGUAGES,
+  emptyFilters,
+  type Genre,
+  type HomeFilters,
+  type Language,
+  type TitleSort,
+} from '../lib/types';
 
 export type FilterPage = 'home' | 'explore' | 'watchlist';
 
@@ -17,6 +24,9 @@ type AppData = {
   /** Filters are kept per page: Home, Explore and Watchlist each have their own. */
   filters: Record<FilterPage, HomeFilters>;
   setFilters: (page: FilterPage, f: HomeFilters) => void;
+  /** Sort chosen with the chips, per page like filters. null = the page's own order. */
+  sorts: Record<FilterPage, TitleSort>;
+  setSort: (page: FilterPage, s: TitleSort) => void;
   genres: Genre[];
   /** Languages for the language filter, most titles first. */
   languages: Language[];
@@ -34,6 +44,8 @@ export function AppDataProvider({ userId, children }: { userId: string; children
     watchlist: emptyFilters,
   });
   const setFilters = useCallback((page: FilterPage, f: HomeFilters) => setAll((prev) => ({ ...prev, [page]: f })), []);
+  const [sorts, setSorts] = useState<Record<FilterPage, TitleSort>>({ home: null, explore: null, watchlist: null });
+  const setSort = useCallback((page: FilterPage, s: TitleSort) => setSorts((prev) => ({ ...prev, [page]: s })), []);
   const [genres, setGenres] = useState<Genre[]>([]);
   const [languages, setLanguages] = useState<Language[]>([]);
   const [catalogue, setCatalogue] = useState<CatalogueInfo | null>(null);
@@ -73,8 +85,8 @@ export function AppDataProvider({ userId, children }: { userId: string; children
   }, [version]);
 
   const value = useMemo(
-    () => ({ userId, version, bump, filters, setFilters, genres, languages, catalogue, watchlistCount }),
-    [userId, version, bump, filters, setFilters, genres, languages, catalogue, watchlistCount],
+    () => ({ userId, version, bump, filters, setFilters, sorts, setSort, genres, languages, catalogue, watchlistCount }),
+    [userId, version, bump, filters, setFilters, sorts, setSort, genres, languages, catalogue, watchlistCount],
   );
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.app }} />;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

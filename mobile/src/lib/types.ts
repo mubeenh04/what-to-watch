@@ -114,6 +114,12 @@ export const emptyFilters: HomeFilters = {
   languages: [],
 };
 
+/** What a list can be sorted by, from the sort chips under the tabs. */
+export type SortKey = 'year' | 'imdb' | 'metacritic';
+export type SortDir = 'desc' | 'asc';
+/** null means the page's own order (Home: newest; Explore: best average; Watchlist: last added). */
+export type TitleSort = { key: SortKey; dir: SortDir } | null;
+
 /** Home and Explore start on English every time the app opens. */
 export const DEFAULT_LANGUAGES = ['en'];
 

@@ -5,7 +5,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StarRating } from './StarRating';
 import { formatWatched, yearLabel } from '../lib/format';
 import { colors, fonts } from '../lib/theme';
-import type { Action, CardTitle, ReleaseInfo, ReleaseStatus, WhereToWatch } from '../lib/types';
+import type { Action, CardTitle, ReleaseInfo, ReleaseStatus, SortKey, WhereToWatch } from '../lib/types';
 import {
   BanIcon,
   CheckIcon,
@@ -31,6 +31,8 @@ type Props = {
   kind: CardKind;
   onAction: (item: CardTitle, action: Action) => void;
   onRate?: (item: CardTitle, rating: number | null) => void;
+  /** The list's chosen sort; that score gets a light outline. */
+  sortedBy?: SortKey;
 };
 
 const TAG: Record<CardKind, string | null> = { home: null, explore: 'New to you', watchlist: 'To get', history: 'Watched' };
@@ -76,11 +78,20 @@ function Poster({ item, kind }: { item: CardTitle; kind: CardKind }) {
   );
 }
 
-export function Scores({ imdb, metacritic }: { imdb: number | null; metacritic: number | null }) {
+export function Scores({
+  imdb,
+  metacritic,
+  highlight,
+}: {
+  imdb: number | null;
+  metacritic: number | null;
+  /** Outline the score the list is sorted by. */
+  highlight?: SortKey;
+}) {
   return (
     <View style={styles.scores}>
       <View
-        style={styles.score}
+        style={[styles.score, highlight === 'imdb' && styles.scoreSorted]}
         accessible
         accessibilityLabel={imdb !== null ? `IMDb ${imdb.toFixed(1)}` : 'No IMDb score yet'}
       >
@@ -90,7 +101,7 @@ export function Scores({ imdb, metacritic }: { imdb: number | null; metacritic: 
         <Text style={[styles.scoreText, imdb === null && styles.scoreEmpty]}>{imdb !== null ? imdb.toFixed(1) : '–'}</Text>
       </View>
       <View
-        style={styles.score}
+        style={[styles.score, highlight === 'metacritic' && styles.scoreSorted]}
         accessible
         accessibilityLabel={metacritic !== null ? `Metacritic ${metacritic}` : 'No Metacritic score yet'}
       >
@@ -183,7 +194,7 @@ function ActionButton({ label, icon, onPress, variant = 'default', style }: BtnP
   );
 }
 
-function TitleCardInner({ item, kind, onAction, onRate }: Props) {
+function TitleCardInner({ item, kind, onAction, onRate, sortedBy }: Props) {
   const [open, setOpen] = useState(false);
   const act = (a: Action) => () => onAction(item, a);
 
@@ -192,7 +203,7 @@ function TitleCardInner({ item, kind, onAction, onRate }: Props) {
   if (kind === 'home') {
     meta = (
       <>
-        <Scores imdb={item.imdb} metacritic={item.metacritic} />
+        <Scores imdb={item.imdb} metacritic={item.metacritic} highlight={sortedBy} />
         <View style={styles.where}>
           {item.where.map((w, i) => (
             <ServiceMark key={i} w={w} />
@@ -207,7 +218,7 @@ function TitleCardInner({ item, kind, onAction, onRate }: Props) {
       </View>
     );
   } else if (kind === 'explore') {
-    meta = <Scores imdb={item.imdb} metacritic={item.metacritic} />;
+    meta = <Scores imdb={item.imdb} metacritic={item.metacritic} highlight={sortedBy} />;
     actions = (
       <View style={styles.actionsCol}>
         <ActionButton label="Add to Watchlist" variant="primary" icon={<PlusIcon />} onPress={act('watchlist')} />
@@ -218,7 +229,7 @@ function TitleCardInner({ item, kind, onAction, onRate }: Props) {
       </View>
     );
   } else if (kind === 'watchlist') {
-    meta = <Scores imdb={item.imdb} metacritic={item.metacritic} />;
+    meta = <Scores imdb={item.imdb} metacritic={item.metacritic} highlight={sortedBy} />;
     actions = (
       <View style={styles.actions}>
         <ActionButton
@@ -306,7 +317,20 @@ const styles = StyleSheet.create({
   castName: { color: colors.text, fontFamily: fonts.bodySemi },
   meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 2 },
   scores: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  score: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  // Padding and border sit inside a matching negative margin, so the outline doesn't move anything.
+  score: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderRadius: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    marginHorizontal: -5,
+    marginVertical: -3,
+  },
+  scoreSorted: { backgroundColor: colors.redTint, borderColor: colors.redTintBorder },
   imdbBadge: { backgroundColor: colors.imdb, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2 },
   imdbText: { color: '#000', fontFamily: fonts.display, fontSize: 11, lineHeight: 12 },
   scoreText: { color: colors.text, fontFamily: fonts.bodyBold, fontSize: 13, fontVariant: ['tabular-nums'] },

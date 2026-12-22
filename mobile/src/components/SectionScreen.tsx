@@ -6,13 +6,14 @@ import { countTitles, type Section } from '../lib/api';
 import { activeFilterCount, languageName, RELEASE_LABELS } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import { colors, fonts } from '../lib/theme';
-import { emptyFilters, type HomeFilters, type TitleType } from '../lib/types';
+import { emptyFilters, type HomeFilters, type TitleSort, type TitleType } from '../lib/types';
 import { useAppData } from '../state/app-data';
 import { AboutSheet } from './AboutSheet';
 import { FilterSheet, hasFilterFields } from './FilterSheet';
 import { CloseIcon, FilterIcon, SearchIcon, UserIcon } from './Icons';
 import { Pager, type PagerHandle } from './Pager';
 import type { CardKind } from './TitleCard';
+import { SortChips } from './SortChips';
 import { TitleList } from './TitleList';
 
 export type TabDef = { key: string; label: string; section: Section; type: TitleType | null; kind: CardKind };
@@ -25,7 +26,7 @@ type Props = {
 
 export function SectionScreen({ page, subtitle, tabs }: Props) {
   const insets = useSafeAreaInsets();
-  const { version, filters: allFilters, setFilters: setPageFilters, genres, catalogue } = useAppData();
+  const { version, filters: allFilters, setFilters: setPageFilters, sorts, setSort, genres, catalogue } = useAppData();
   const [tabIndex, setTabIndex] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -39,6 +40,7 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
   const filters = allFilters[page];
   const setFilters = useCallback((f: HomeFilters) => setPageFilters(page, f), [page, setPageFilters]);
   const nFilters = hasFilters ? activeFilterCount(filters) : 0;
+  const sort = sorts[page];
 
   // Search as you type, once typing pauses.
   useEffect(() => {
@@ -152,6 +154,14 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
         })}
       </View>
 
+      {tab.section !== 'history' && (
+        <SortChips
+          sort={sort}
+          onChange={(s) => setSort(page, s)}
+          fallback={page === 'home' ? HOME_ORDER : null}
+        />
+      )}
+
       {nFilters > 0 && tab.section !== 'history' && (
         <ActiveFilters filters={filters} genres={genres} onChange={setFilters} />
       )}
@@ -167,6 +177,7 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
             kind={t.kind}
             filters={filtersFor(t)}
             search={hasSearch ? search : undefined}
+            sort={t.section === 'history' ? undefined : sort}
             hasActiveFilters={!!filtersFor(t) && nFilters > 0}
             onClearFilters={() => setFilters(emptyFilters)}
           />
@@ -186,6 +197,9 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
     </View>
   );
 }
+
+/** Home's own order is newest first, so its Year chip shows as chosen when no sort is picked. */
+const HOME_ORDER: TitleSort = { key: 'year', dir: 'desc' };
 
 const formatCount = (n: number) => (n >= 10000 ? `${Math.floor(n / 1000)}k` : n.toLocaleString('en-ZA'));
 
