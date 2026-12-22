@@ -271,7 +271,8 @@ export class StaleMoveError extends Error {
 
 /**
  * Moves one title to another section. The update only applies while the title is still in
- * `from`, so a title can never be moved out of a section it has already left.
+ * `from`, so a title can never be moved out of a section it has already left. A `rating` is saved
+ * in the same update (null clears it); leave it out to keep whatever rating the title has.
  */
 export async function moveTitle(
   client: SupabaseClient,
@@ -280,11 +281,13 @@ export async function moveTitle(
   from: Status,
   to: Status,
   action: Action,
+  rating?: number | null,
 ): Promise<void> {
   const now = new Date().toISOString();
   const patch: Record<string, unknown> = { status: to, status_changed_at: now };
   if (to === 'history') patch.watched_at = now;
   else if (from === 'history') patch.watched_at = null;
+  if (rating !== undefined) patch.user_rating = rating;
 
   const { data, error } = await client
     .from('user_title')

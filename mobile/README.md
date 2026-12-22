@@ -59,8 +59,8 @@ only while it is still in the section the card came from, and logs the move in
 
 | Section | Buttons |
 | --- | --- |
-| Home | Watched → History, Hide → Hidden (Filters → "Show again" brings hidden titles back) |
-| Explore | Add to Watchlist, Watched → History, Remove → block list (never recommended again) |
+| Home | Watched → rating dialog (optional) → History, Hide → Hidden (Filters → "Show again" brings hidden titles back) |
+| Explore | Add to Watchlist, Watched → rating dialog (optional) → History, Remove → block list (never recommended again) |
 | Watchlist | Mark downloaded → Home |
 | History | Star rating (half stars), Open on Letterboxd. Ratings export from About as a Letterboxd import CSV |
 

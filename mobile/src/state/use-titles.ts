@@ -101,22 +101,26 @@ export function useTitles({ section, type, filters, search, sort, limit }: Opts)
     }
   }, [hasMore, loadingMore, loading, section, type, filters, search, sort, items.length, limit]);
 
-  /** Moves a title out of this list. Resolves true once saved. */
+  /**
+   * Moves a title out of this list, saving `rating` with it when given (null clears it).
+   * Resolves true once saved. Undo puts both the section and the old rating back.
+   */
   const move = useCallback(
-    async (item: CardTitle, action: Action): Promise<boolean> => {
+    async (item: CardTitle, action: Action, rating?: number | null): Promise<boolean> => {
       const m = MOVES[action];
       if (!m) return false;
       const from = item.status;
       const index = items.findIndex((i) => i.id === item.id);
       setItems((prev) => prev.filter((i) => i.id !== item.id));
       try {
-        await moveTitle(supabase, userId, item.id, from, m.to, action);
+        await moveTitle(supabase, userId, item.id, from, m.to, action, rating);
         ownBumps.current++;
         bump();
-        toast(m.message(item.name), {
+        toast(rating ? `“${item.name}” rated ${rating}★ and moved to History` : m.message(item.name), {
           undo: async () => {
             try {
-              await moveTitle(supabase, userId, item.id, m.to, from, 'undo');
+              const oldRating = rating === undefined ? undefined : item.rating;
+              await moveTitle(supabase, userId, item.id, m.to, from, 'undo', oldRating);
             } catch (e) {
               toast(e instanceof StaleMoveError ? e.message : "Couldn't undo. Try again.", { error: true });
             }

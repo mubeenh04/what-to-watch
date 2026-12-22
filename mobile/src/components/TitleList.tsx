@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -15,6 +15,7 @@ import type { Section } from '../lib/api';
 import { colors, fonts } from '../lib/theme';
 import type { Action, CardTitle, HomeFilters, TitleSort, TitleType } from '../lib/types';
 import { useTitles } from '../state/use-titles';
+import { RateDialog } from './RateDialog';
 import { TitleCard, type CardKind } from './TitleCard';
 
 export const EMPTY_TEXT: Record<CardKind, string> = {
@@ -44,9 +45,16 @@ export function TitleList({ section, type, kind, filters, search, sort, hasActiv
     sort,
   });
 
+  // The title Watched was tapped on: its card is up in the rating dialog until it's rated or skipped.
+  const [rating, setRating] = useState<{ item: CardTitle; top?: number } | null>(null);
+
   const onAction = useCallback(
-    (item: CardTitle, action: Action) => {
+    (item: CardTitle, action: Action, top?: number) => {
       Haptics.selectionAsync().catch(() => {});
+      if (action === 'watched') {
+        setRating({ item, top });
+        return;
+      }
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       move(item, action);
     },
@@ -61,76 +69,95 @@ export function TitleList({ section, type, kind, filters, search, sort, hasActiv
     [rate],
   );
 
+  const onRated = useCallback(
+    (item: CardTitle, value?: number | null) => {
+      setRating(null);
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      move(item, 'watched', value);
+    },
+    [move],
+  );
+
+  const dialog = rating && (
+    <RateDialog key={rating.item.id} item={rating.item} kind={kind} fromTop={rating.top} onDone={onRated} />
+  );
+
   if (loading && !items.length) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={colors.red} />
+        {dialog}
       </View>
     );
   }
 
   return (
-    <FlatList
-      data={items}
-      keyExtractor={(i) => String(i.id)}
-      renderItem={({ item }) => (
-        <TitleCard
-          item={item}
-          kind={kind}
-          sortedBy={sort?.key}
-          onAction={onAction}
-          onRate={kind === 'history' ? onRate : undefined}
-        />
-      )}
-      contentContainerStyle={styles.list}
-      ItemSeparatorComponent={Separator}
-      onEndReached={loadMore}
-      onEndReachedThreshold={0.6}
-      initialNumToRender={6}
-      windowSize={7}
-      removeClippedSubviews
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => load('refresh')}
-          tintColor={colors.red}
-          colors={[colors.red]}
-          progressBackgroundColor={colors.surface}
-        />
-      }
-      ListFooterComponent={
-        loadingMore ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.muted} /> : undefined
-      }
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      ListEmptyComponent={
-        error ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>SOMETHING WENT WRONG</Text>
-            <Text style={styles.emptyText}>{error}</Text>
-            <Pressable style={styles.emptyBtn} onPress={() => load('initial')}>
-              <Text style={styles.emptyBtnText}>Try again</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>ALL CLEAR</Text>
-            <Text style={styles.emptyText}>
-              {search
-                ? `Nothing matches “${search}”${hasActiveFilters ? ' with these filters' : ''}.`
-                : hasActiveFilters
-                  ? 'Nothing matches these filters. Try a wider year range or lower minimum scores.'
-                  : EMPTY_TEXT[kind]}
-            </Text>
-            {hasActiveFilters && onClearFilters && (
-              <Pressable style={styles.emptyBtn} onPress={onClearFilters}>
-                <Text style={styles.emptyBtnText}>Clear filters</Text>
+    <>
+      <FlatList
+        data={items}
+        extraData={rating}
+        keyExtractor={(i) => String(i.id)}
+        renderItem={({ item }) => (
+          <TitleCard
+            item={item}
+            kind={kind}
+            sortedBy={sort?.key}
+            lifted={rating?.item.id === item.id}
+            onAction={onAction}
+            onRate={kind === 'history' ? onRate : undefined}
+          />
+        )}
+        contentContainerStyle={styles.list}
+        ItemSeparatorComponent={Separator}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.6}
+        initialNumToRender={6}
+        windowSize={7}
+        removeClippedSubviews
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => load('refresh')}
+            tintColor={colors.red}
+            colors={[colors.red]}
+            progressBackgroundColor={colors.surface}
+          />
+        }
+        ListFooterComponent={
+          loadingMore ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.muted} /> : undefined
+        }
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        ListEmptyComponent={
+          error ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>SOMETHING WENT WRONG</Text>
+              <Text style={styles.emptyText}>{error}</Text>
+              <Pressable style={styles.emptyBtn} onPress={() => load('initial')}>
+                <Text style={styles.emptyBtnText}>Try again</Text>
               </Pressable>
-            )}
-          </View>
-        )
-      }
-    />
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>ALL CLEAR</Text>
+              <Text style={styles.emptyText}>
+                {search
+                  ? `Nothing matches “${search}”${hasActiveFilters ? ' with these filters' : ''}.`
+                  : hasActiveFilters
+                    ? 'Nothing matches these filters. Try a wider year range or lower minimum scores.'
+                    : EMPTY_TEXT[kind]}
+              </Text>
+              {hasActiveFilters && onClearFilters && (
+                <Pressable style={styles.emptyBtn} onPress={onClearFilters}>
+                  <Text style={styles.emptyBtnText}>Clear filters</Text>
+                </Pressable>
+              )}
+            </View>
+          )
+        }
+      />
+      {dialog}
+    </>
   );
 }
 
