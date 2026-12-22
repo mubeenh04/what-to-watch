@@ -15,6 +15,7 @@ import {
   EyeOffIcon,
   PlusIcon,
   MetacriticIcon,
+  ScreenIcon,
 } from './Icons';
 
 /** Metacritic's own bands: green 61+, yellow 40 to 60, red below 40. */
@@ -32,6 +33,8 @@ type Props = {
   /** `top` is where the card sits in the window, for the rating dialog to lift it from. */
   onAction?: (item: CardTitle, action: Action, top?: number) => void;
   onRate?: (item: CardTitle, rating: number | null) => void;
+  /** Explore's Where to watch button. */
+  onWhere?: (item: CardTitle) => void;
   /** The list's chosen sort; that score gets a light outline. */
   sortedBy?: SortKey;
   /** Leaves out the buttons: the card as shown at the top of the rating dialog. */
@@ -199,7 +202,7 @@ function ActionButton({ label, icon, onPress, variant = 'default', style }: BtnP
   );
 }
 
-function TitleCardInner({ item, kind, onAction, onRate, sortedBy, bare, lifted }: Props) {
+function TitleCardInner({ item, kind, onAction, onRate, onWhere, sortedBy, bare, lifted }: Props) {
   const [open, setOpen] = useState(false);
   const card = useRef<ComponentRef<typeof View>>(null);
   const act = (a: Action) => () => onAction?.(item, a);
@@ -232,6 +235,14 @@ function TitleCardInner({ item, kind, onAction, onRate, sortedBy, bare, lifted }
     actions = (
       <View style={styles.actionsCol}>
         <ActionButton label="Add to Watchlist" variant="primary" icon={<PlusIcon />} onPress={act('watchlist')} />
+        {onWhere && (
+          <ActionButton
+            label="Where to watch"
+            icon={<ScreenIcon color={colors.text} />}
+            onPress={() => onWhere(item)}
+            style={styles.actFull}
+          />
+        )}
         <View style={styles.actions}>
           <ActionButton label="Watched" icon={<CheckIcon color={colors.text} />} onPress={watched} />
           <ActionButton label="Remove" icon={<BanIcon color={colors.text} />} onPress={act('remove')} />
@@ -396,6 +407,8 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.surface2,
   },
+  /** A full-width button in a column: its height comes from its content. */
+  actFull: { flexBasis: 'auto' },
   act_default: {},
   act_primary: { backgroundColor: colors.red, borderColor: colors.red, flexBasis: 'auto' },
   act_download: { backgroundColor: colors.okTint, borderColor: colors.okBorder },
