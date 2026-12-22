@@ -2,7 +2,7 @@ import type { UserIdentity } from '@supabase/supabase-js';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { listRatedMovies } from '../lib/api';
 import { linkGoogle, listIdentities, unlinkGoogle } from '../lib/google-auth';
@@ -53,7 +53,7 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
   };
   return (
     <BottomSheet visible={visible} onClose={onClose} header={<Text style={styles.h2}>ABOUT</Text>}>
-      <View style={styles.body}>
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Text style={styles.label}>SIGNED IN AS</Text>
         <Text style={styles.text}>{session?.user.email ?? '—'}</Text>
 
@@ -81,6 +81,9 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
           <Text style={styles.link}>letterboxd.com/import</Text>
         </Pressable>
 
+        <Text style={styles.label}>APP UPDATES</Text>
+        <AppVersion />
+
         <Text style={styles.label}>DATA</Text>
         <View style={styles.tmdbRow}>
           <View style={styles.tmdbMark}>
@@ -103,8 +106,6 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
           </Pressable>
         </View>
 
-        <AppVersion />
-
         <Pressable
           style={({ pressed }) => [styles.signOut, pressed && { opacity: 0.8 }]}
           onPress={async () => {
@@ -114,7 +115,7 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
         >
           <Text style={styles.signOutText}>Sign out</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }
@@ -257,7 +258,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
   },
   googleText: { color: '#1f1f1f', fontFamily: fonts.bodySemi, fontSize: 15 },
-  body: { paddingHorizontal: 20, gap: 8 },
+  body: { paddingHorizontal: 20, paddingBottom: 12, gap: 8 },
   h2: {
     color: colors.text,
     fontFamily: fonts.display,
