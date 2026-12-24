@@ -16,6 +16,7 @@ type Props = {
   onEndReached: () => void;
   onFocusItem: (item: CardTitle) => void;
   onPressItem: (item: CardTitle) => void;
+  onHoldItem?: (item: CardTitle) => void;
   /** Key prefix so focus can come back to the same poster. */
   rowKey: string;
   showWhere?: boolean;
@@ -35,6 +36,7 @@ export const PosterRow = memo(function PosterRow({
   onEndReached,
   onFocusItem,
   onPressItem,
+  onHoldItem,
   rowKey,
   showWhere,
   focusFirst,
@@ -48,9 +50,10 @@ export const PosterRow = memo(function PosterRow({
         showWhere={showWhere}
         onFocus={() => onFocusItem(item)}
         onPress={() => onPressItem(item)}
+        onHold={onHoldItem && (() => onHoldItem(item))}
       />
     ),
-    [rowKey, focusFirst, showWhere, onFocusItem, onPressItem],
+    [rowKey, focusFirst, showWhere, onFocusItem, onPressItem, onHoldItem],
   );
 
   return (

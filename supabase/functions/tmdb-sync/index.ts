@@ -30,7 +30,8 @@
 //     add title_availability rows (source 'local'), which moves the titles to Home
 //   { "mode": "local_review" }                            the hard drive review list (read only)
 //   The hard drive scanner on the Mac may only call the local_* modes, with x-scan-secret
-//   matching the Vault secret local_scan_secret.
+//   matching the Vault secret local_scan_secret. The TV app may call local_scan and local_match
+//   as a signed-in user listed in drive_scan_user.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -804,6 +805,19 @@ async function scannerAuthorised(req: Request): Promise<boolean> {
   return !error && data === true;
 }
 
+// The TV app scans the drive with the person's own sign-in. Only accounts in drive_scan_user may,
+// because anyone can create an account and a scan can remove files from the shared list.
+const USER_MODES = ["local_scan", "local_match"];
+
+async function driveUserAuthorised(req: Request): Promise<boolean> {
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return false;
+  const { data: { user }, error } = await db.auth.getUser(token);
+  if (error || !user) return false;
+  const { data, error: e } = await db.from("drive_scan_user").select("user_id").eq("user_id", user.id).maybeSingle();
+  return !e && !!data;
+}
+
 async function authorised(req: Request): Promise<boolean> {
   const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (SERVICE_KEY && bearer === SERVICE_KEY) return true;
@@ -824,7 +838,8 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const mode = body.mode ?? "discover";
 
-  const ok = (await authorised(req)) || (LOCAL_MODES.includes(mode) && (await scannerAuthorised(req)));
+  const ok = (await authorised(req)) || (LOCAL_MODES.includes(mode) && (await scannerAuthorised(req))) ||
+    (USER_MODES.includes(mode) && (await driveUserAuthorised(req)));
   if (!ok) return json({ error: "unauthorised" }, 401);
   if (!TMDB_KEY) return json({ error: "TMDB_API_KEY secret is not set" }, 500);
 

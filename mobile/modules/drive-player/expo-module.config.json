@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["com.mubeenh04.driveplayer.DrivePlayerModule"]
+  }
+}

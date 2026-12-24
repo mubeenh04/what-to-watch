@@ -18,12 +18,15 @@ const LIMIT = 30;
 /** Home: the focused title large at the top, then a row of movies and a row of series. */
 export function HomePage({
   openDetails,
+  play,
   search,
   searchOpen,
   onSearch,
   onCloseSearch,
 }: {
   openDetails: OpenDetails;
+  /** Plays the title. Missing in builds that can't, where OK opens the details instead. */
+  play?: OpenDetails;
   search: string;
   searchOpen: boolean;
   onSearch: (q: string) => void;
@@ -45,8 +48,11 @@ export function HomePage({
   }, [searchOpen]);
 
   const onFocusItem = useCallback((item: CardTitle) => setSpot(item), []);
-  const openMovie = useCallback((item: CardTitle) => openDetails(item, movies.move), [openDetails, movies.move]);
-  const openSeries = useCallback((item: CardTitle) => openDetails(item, series.move), [openDetails, series.move]);
+  const press = play ?? openDetails;
+  const pressMovie = useCallback((item: CardTitle) => press(item, movies.move), [press, movies.move]);
+  const pressSeries = useCallback((item: CardTitle) => press(item, series.move), [press, series.move]);
+  const holdMovie = useCallback((item: CardTitle) => openDetails(item, movies.move), [openDetails, movies.move]);
+  const holdSeries = useCallback((item: CardTitle) => openDetails(item, series.move), [openDetails, series.move]);
 
   const subtitle = search ? `Matching “${search}”` : 'On Netflix SA or your drive';
 
@@ -90,7 +96,8 @@ export function HomePage({
           onRetry={() => movies.load('initial')}
           onEndReached={movies.loadMore}
           onFocusItem={onFocusItem}
-          onPressItem={openMovie}
+          onPressItem={pressMovie}
+          onHoldItem={play && holdMovie}
           showWhere
           focusFirst={!searchOpen && !search}
         />
@@ -105,15 +112,21 @@ export function HomePage({
           onRetry={() => series.load('initial')}
           onEndReached={series.loadMore}
           onFocusItem={onFocusItem}
-          onPressItem={openSeries}
+          onPressItem={pressSeries}
+          onHoldItem={play && holdSeries}
           showWhere
         />
       </ScrollView>
 
       <View style={styles.hints} pointerEvents="none">
         <Text style={T.small}>
-          <Text style={T.strong}>OK</Text> Details
+          <Text style={T.strong}>OK</Text> {play ? 'Play' : 'Details'}
         </Text>
+        {play && (
+          <Text style={T.small}>
+            <Text style={T.strong}>Hold OK</Text> Watched, Hide and details
+          </Text>
+        )}
         <Text style={T.small}>
           <Text style={T.strong}>▲▼</Text> Rows
         </Text>

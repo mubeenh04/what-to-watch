@@ -60,7 +60,13 @@ time; every later APK is signed with the same key, so updates install over the t
 3. What to Watch is now on the home screen with its own icon. Obtainium checks for new releases in
    the background and notifies you.
 
-### 5. Install Obtainium and the app on the Google TV
+### 5. Install the app on the Google TV
+
+**Shortest way (about 5 minutes, no Obtainium):** do steps 1 and 2 below, then in Downloader type
+the address of the newest APK from the releases page
+(`github.com/mubeenh04/what-to-watch/releases/download/v<version>/what-to-watch-<version>.apk`) and
+install it. Almost every later change arrives over the air. Only a release with a new APK needs this
+again, or Obtainium, which does that part for you:
 
 1. Install **Downloader** (by AFTVnews) from the Play Store on the TV.
 2. Turn on developer options: Settings → System → About → select **Android TV OS build** 7 times.
