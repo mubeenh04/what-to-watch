@@ -1,5 +1,5 @@
 // Scanning the hard drive from the TV. Same job as the Mac scanner (scripts/local-drive), for when
-// the drive lives on the TV box: list the video files, send the list to tmdb-sync, which matches new
+// the drive lives on the TV box: list the video files and send the list to drive-scan, which matches new
 // files to TMDB and puts their titles in Home.
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -117,7 +117,7 @@ async function recognise(reader: DriveReader, drive: Drive, known: KnownDrive[])
 }
 
 async function call(client: SupabaseClient, body: Record<string, unknown>) {
-  const { data, error } = await client.functions.invoke('tmdb-sync', { body, timeout: 160_000 });
+  const { data, error } = await client.functions.invoke('drive-scan', { body, timeout: 160_000 });
   if (error) {
     if ((error as { context?: { status?: number } }).context?.status === 401) throw new ScanNotAllowedError();
     throw error;

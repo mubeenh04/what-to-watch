@@ -48,12 +48,13 @@ same safety rules as the Mac scanner (see `scripts/local-drive/README.md`). In a
 - It looks in the top folders the drive's known files are in (such as `Movies`). A drive it doesn't
   know is only scanned, in full, when you press Scan drive now.
 - Nothing is removed if any folder couldn't be read, or the drive looks empty.
-- Only accounts in the table `drive_scan_user` may scan.
+- Only accounts in the table `drive_scan_user` may scan. The `drive-scan` Edge Function checks that and passes
+  the scan on to `tmdb-sync`.
 
 Setup in Supabase, in this order:
 
 1. Deploy the functions:
-   `npx supabase functions deploy netflix-ids tmdb-sync --no-verify-jwt --project-ref ezedrdpzhgtwrfjmupvf`
+   `npx supabase functions deploy netflix-ids drive-scan --no-verify-jwt --project-ref ezedrdpzhgtwrfjmupvf`
 2. Run `supabase/migrations/20261225090000_play_from_card.sql` in the SQL editor.
 
 Until then drive titles still play, Netflix opens its search, and a scan says the account can't add
