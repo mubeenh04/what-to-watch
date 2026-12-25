@@ -164,9 +164,12 @@ export function MetacriticBadge({ score, big }: { score: number | null; big?: bo
   );
 }
 
+/** Where OK plays a title from: your drive when it's there, otherwise the streaming service. */
+export const playsFrom = (item: CardTitle) => item.where.find((w) => w.kind === 'local') ?? item.where[0];
+
 /** "NETFLIX South Africa" or "DRIVE Media HDD". */
 export function WhereBadge({ item }: { item: CardTitle }) {
-  const w = item.where[0];
+  const w = playsFrom(item);
   if (!w) return null;
   return (
     <View style={s.score}>
@@ -189,6 +192,7 @@ export const POSTER_H = px(300);
 export function PosterTile({
   item,
   onPress,
+  onHold,
   onFocus,
   focusKey,
   preferred,
@@ -198,6 +202,7 @@ export function PosterTile({
 }: {
   item: CardTitle;
   onPress: () => void;
+  onHold?: () => void;
   onFocus?: () => void;
   focusKey?: string;
   preferred?: boolean;
@@ -206,11 +211,12 @@ export function PosterTile({
   width?: number;
 }) {
   const height = width * 1.5;
-  const w = item.where[0];
+  const w = playsFrom(item);
   return (
     <View style={{ width }}>
       <Focusable
         onPress={onPress}
+        onHold={onHold}
         onFocus={onFocus}
         focusKey={focusKey}
         preferred={preferred}

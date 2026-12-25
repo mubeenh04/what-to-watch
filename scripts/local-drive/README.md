@@ -4,6 +4,9 @@ Finds the films and shows on a hard drive and puts them in What to Watch's Home.
 It runs on the Mac every night at 02:30 (or when the Mac next wakes) and whenever a drive is
 plugged in. It only reads folder listings. It never renames, moves, opens or changes a file.
 
+If the drive stays plugged into the TV box, the TV app scans it instead (see `mobile/GOOGLE_TV.md`).
+Both update the same list.
+
 ## How it works
 
 1. `scan.py` walks the folders in the settings for video files (`.mkv .mp4 .m4v .avi .mov` and

@@ -42,3 +42,6 @@ yarn-error.*
 
 # local Supabase settings
 .env
+
+# build output of the local Android module
+/modules/*/android/build

@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 
+import DrivePlayer from '../../modules/drive-player';
 import { colors } from '../lib/theme';
 import { px } from '../lib/tv';
 
@@ -70,6 +71,31 @@ export function usePulse(): [boolean, () => void] {
   return [on, pulse];
 }
 
+/** True when this build can tell a held OK from a press (the Android app, not Expo Go or the web). */
+export const canHoldOk = !!DrivePlayer;
+
+/** The focused button's onHold, if it has one. Only one button has focus, so one slot is enough. */
+let holdTarget: { id: object; run: () => void } | null = null;
+DrivePlayer?.addListener('onHoldOk', () => holdTarget?.run());
+
+function useHoldOk(active: boolean, onHold: (() => void) | undefined) {
+  const latest = useRef(onHold);
+  latest.current = onHold;
+  const on = active && !!onHold;
+  useEffect(() => {
+    if (!on || !DrivePlayer) return;
+    const id = {};
+    holdTarget = { id, run: () => latest.current?.() };
+    DrivePlayer.setHoldOk(true);
+    return () => {
+      // The next button may have taken over already.
+      if (holdTarget?.id !== id) return;
+      holdTarget = null;
+      DrivePlayer?.setHoldOk(false);
+    };
+  }, [on]);
+}
+
 type Props = Omit<PressableProps, 'style' | 'children'> & {
   style?: StyleProp<ViewStyle> | ((focused: boolean) => StyleProp<ViewStyle>);
   children?: ReactNode | ((focused: boolean) => ReactNode);
@@ -77,6 +103,8 @@ type Props = Omit<PressableProps, 'style' | 'children'> & {
   focusKey?: string;
   /** Take focus now (on mount, or whenever this turns true). */
   preferred?: boolean;
+  /** Holding OK does this instead of pressing. */
+  onHold?: () => void;
   /** 'ring' (white ring and red glow, the default) or 'none' when the button shows focus itself. */
   ring?: 'ring' | 'none';
   /** Grow a little when focused (posters). */
@@ -105,6 +133,7 @@ export function Focusable({
   onFocus,
   onBlur,
   disabled,
+  onHold,
   ...rest
 }: Props) {
   const layer = useContext(LayerCtx);
@@ -115,6 +144,7 @@ export function Focusable({
   useEffect(() => {
     if (!canFocus) setFocused(false);
   }, [canFocus]);
+  useHoldOk(focused && canFocus, onHold);
 
   return (
     <Pressable

@@ -9,15 +9,18 @@ import { fonts } from '../lib/theme';
 import { SAFE_X, SAFE_Y, px } from '../lib/tv';
 import type { Action, CardTitle } from '../lib/types';
 import { useAppData } from '../state/app-data';
+import { useDriveScan } from '../state/drive-scan';
 import { useSession } from '../state/session';
 import { AccountPanel } from './AccountPanel';
 import { DetailsPage } from './DetailsPage';
 import { ExplorePage } from './ExplorePage';
 import { FilterPanel } from './FilterPanel';
-import { Focusable, FocusLayer, tvColors as c } from './focus';
+import { canHoldOk, Focusable, FocusLayer, tvColors as c } from './focus';
 import { GridPage } from './GridPage';
 import { HomePage } from './HomePage';
+import { FilesPanel, SetupPanel } from './PlayPanel';
 import { IconButton } from './ui';
+import { usePlay } from './use-play';
 import { WatchlistPage } from './WatchlistPage';
 
 export type TvPage = 'home' | 'explore' | 'watchlist' | 'history' | 'hidden' | 'removed';
@@ -43,11 +46,14 @@ export function TvApp() {
   const { filters } = useAppData();
 
   const openDetails = useCallback<OpenDetails>((item, move) => setDetails({ item, move }), []);
+  const { panel: playing, closePanel, play, playFromStart, playFile, askAccess } = usePlay(openDetails);
+  const driveScan = useDriveScan();
 
   // The remote's Back button closes whatever is on top, then returns to Home, then leaves the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (details) setDetails(null);
+      if (playing) closePanel();
+      else if (details) setDetails(null);
       else if (panel) setPanel(null);
       else if (searchOpen || search) {
         setSearchOpen(false);
@@ -57,11 +63,11 @@ export function TvApp() {
       return true;
     });
     return () => sub.remove();
-  }, [details, panel, searchOpen, search, page]);
+  }, [playing, closePanel, details, panel, searchOpen, search, page]);
 
   const filterPage = page === 'home' || page === 'explore' ? page : null;
   const filterCount = filterPage ? activeFilterCount(filters[filterPage]) : 0;
-  const covered = !!details || !!panel;
+  const covered = !!details || !!panel || !!playing;
 
   return (
     <View style={styles.screen}>
@@ -70,6 +76,7 @@ export function TvApp() {
           {page === 'home' && (
             <HomePage
               openDetails={openDetails}
+              play={canHoldOk ? play : undefined}
               search={search}
               searchOpen={searchOpen}
               onSearch={setSearch}
@@ -99,10 +106,11 @@ export function TvApp() {
       </FocusLayer>
 
       {details && (
-        <FocusLayer enabled>
+        <FocusLayer enabled={!playing}>
           <DetailsPage
             item={details.item}
             move={details.move}
+            onPlayFromStart={canHoldOk ? () => playFromStart(details.item, details.move) : undefined}
             onClose={() => setDetails(null)}
           />
         </FocusLayer>
@@ -113,8 +121,26 @@ export function TvApp() {
         </FocusLayer>
       )}
       {panel === 'account' && (
+        <FocusLayer enabled={!playing}>
+          <AccountPanel
+            driveScan={canHoldOk ? driveScan : undefined}
+            onNeedAccess={askAccess}
+            onClose={() => setPanel(null)}
+          />
+        </FocusLayer>
+      )}
+      {playing && (
         <FocusLayer enabled>
-          <AccountPanel onClose={() => setPanel(null)} />
+          {playing.kind === 'files' ? (
+            <FilesPanel
+              item={playing.item}
+              files={playing.files}
+              progress={playing.progress}
+              onPlay={(file, fromStart) => playFile(playing.item, file, fromStart)}
+            />
+          ) : (
+            <SetupPanel need={playing.need} onClose={closePanel} />
+          )}
         </FocusLayer>
       )}
     </View>

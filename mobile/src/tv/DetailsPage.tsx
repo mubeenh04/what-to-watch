@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { CheckIcon, DownloadIcon, EyeOffIcon, PlusIcon, CloseIcon } from '../components/Icons';
@@ -11,6 +11,7 @@ import type { Action, CardTitle } from '../lib/types';
 import { useToast } from '../state/toast';
 import { tvColors as c } from './focus';
 import { ImdbBadge, MetacriticBadge, T, TvButton } from './ui';
+import { openInNetflix } from './use-play';
 
 const SECTION_LABEL: Record<string, string> = {
   home: 'In Home',
@@ -40,31 +41,17 @@ const BUTTONS: Partial<Record<CardTitle['status'], Btn[]>> = {
   ],
 };
 
-/**
- * Opens the Netflix app on the title. We only know the title's name (TMDB doesn't give Netflix
- * ids), so this opens Netflix's search for it; if Netflix can't be opened, the toast says so.
- */
-export async function openInNetflix(name: string): Promise<boolean> {
-  const q = encodeURIComponent(name);
-  for (const url of [`nflx://www.netflix.com/search?q=${q}`, `https://www.netflix.com/search?q=${q}`]) {
-    try {
-      await Linking.openURL(url);
-      return true;
-    } catch {
-      // Try the next address.
-    }
-  }
-  return false;
-}
-
 /** Full-screen details for one title, with the buttons for the section it's in. Back closes it. */
 export function DetailsPage({
   item,
   move,
+  onPlayFromStart,
   onClose,
 }: {
   item: CardTitle;
   move: (item: CardTitle, action: Action) => Promise<boolean>;
+  /** Plays a film on the drive from the beginning. OK on its card resumes it. */
+  onPlayFromStart?: () => void;
   onClose: () => void;
 }) {
   const toast = useToast();
@@ -138,6 +125,7 @@ export function DetailsPage({
               {streaming ? (
                 <>
                   <Text style={styles.netflix}>{streaming.name.toUpperCase()}</Text> South Africa
+                  {local ? ' and your drive' : ''}
                 </>
               ) : local ? (
                 `On your drive${local.name !== 'Drive' ? ` (${local.name})` : ''}`
@@ -147,7 +135,7 @@ export function DetailsPage({
             </Text>
           </View>
         </View>
-        <View style={{ flexDirection: 'row', gap: px(20), marginTop: px(12) }}>
+        <View style={{ flexDirection: 'row', gap: px(20), marginTop: px(12), flexWrap: 'wrap' }}>
           {streaming && (
             <TvButton
               label={`Open in ${streaming.name}`}
@@ -159,7 +147,7 @@ export function DetailsPage({
                 </Svg>
               )}
               onPress={async () => {
-                if (!(await openInNetflix(item.name))) toast(`Open Netflix and search for “${item.name}”.`);
+                if (!(await openInNetflix(item))) toast(`Open Netflix and search for “${item.name}”.`);
               }}
             />
           )}
@@ -174,6 +162,9 @@ export function DetailsPage({
               onPress={() => run(b.action)}
             />
           ))}
+          {onPlayFromStart && local && item.type === 'movie' && (
+            <TvButton label="Play from the start" onPress={onPlayFromStart} />
+          )}
         </View>
       </View>
 

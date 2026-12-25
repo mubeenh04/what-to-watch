@@ -4,12 +4,23 @@ import { StyleSheet, Text, View } from 'react-native';
 import { fonts } from '../lib/theme';
 import { SAFE_Y, px } from '../lib/tv';
 import { checkForUpdateNow, updatesEnabled, versionLabel } from '../lib/updates';
+import DrivePlayer from '../../modules/drive-player';
+import type { DriveScan } from '../state/drive-scan';
 import { useSession } from '../state/session';
 import { tvColors as c } from './focus';
 import { T, TvButton } from './ui';
 
-/** Who is signed in, sign out, and TMDB's attribution. */
-export function AccountPanel({ onClose }: { onClose: () => void }) {
+/** Who is signed in, scanning the drive, sign out, and TMDB's attribution. */
+export function AccountPanel({
+  driveScan,
+  onNeedAccess,
+  onClose,
+}: {
+  driveScan?: DriveScan;
+  /** Scan was pressed before the app may read the drive. */
+  onNeedAccess: () => void;
+  onClose: () => void;
+}) {
   const { session, profile, signOut } = useSession();
   const [checking, setChecking] = useState(false);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
@@ -37,6 +48,23 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
         <Text style={T.small}>
           Your phone and this TV share the same lists. A move on one shows on the other the next time it loads.
         </Text>
+        {driveScan && (
+          <View style={{ gap: px(14) }}>
+            <Text style={T.label}>Hard drive</Text>
+            <Text style={T.small}>
+              {driveScan.scanning
+                ? 'Looking for new films and episodes…'
+                : (driveScan.note ?? 'New files on the drive are added to Home when you open the app, every few hours.')}
+            </Text>
+            <TvButton
+              label="Scan drive now"
+              focusKey="scan"
+              busy={driveScan.scanning}
+              onPress={() => (DrivePlayer?.hasAccess() ? driveScan.scan() : onNeedAccess())}
+              style={{ alignSelf: 'flex-start' }}
+            />
+          </View>
+        )}
         <View style={{ gap: px(10) }}>
           <Text style={T.label}>Data</Text>
           <View style={{ flexDirection: 'row', gap: px(14), alignItems: 'center' }}>
