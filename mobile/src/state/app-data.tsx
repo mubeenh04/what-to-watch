@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { View } from 'react-native';
 
 import { catalogueInfo, countTitles, listGenres, listLanguages, type CatalogueInfo } from '../lib/api';
+import { placeOf, type ElsewhereTitle } from '../lib/elsewhere';
 import { supabase } from '../lib/supabase';
 import { colors } from '../lib/theme';
 import {
@@ -32,7 +33,13 @@ type AppData = {
   languages: Language[];
   catalogue: CatalogueInfo | null;
   watchlistCount: number;
+  /** The title last tapped in an Elsewhere list. Its page opens the tab it's on, with the same search. */
+  found: Found | null;
+  /** Points a title's page at it, clearing that page's filters if they were hiding it. */
+  showTitle: (t: ElsewhereTitle, search: string) => void;
 };
+
+export type Found = { id: number; page: FilterPage; tab: string; search: string };
 
 const Ctx = createContext<AppData | null>(null);
 
@@ -52,6 +59,16 @@ export function AppDataProvider({ userId, children }: { userId: string; children
   // Lists wait for the catalogue check, which also decides whether release columns exist yet.
   const [ready, setReady] = useState(false);
   const [watchlistCount, setWatchlistCount] = useState(0);
+
+  const [found, setFound] = useState<Found | null>(null);
+  const showTitle = useCallback(
+    (t: ElsewhereTitle, search: string) => {
+      const place = placeOf(t);
+      if (t.filteredOut) setFilters(place.page, emptyFilters);
+      setFound({ id: t.id, search, ...place });
+    },
+    [setFilters],
+  );
 
   const bump = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -85,8 +102,10 @@ export function AppDataProvider({ userId, children }: { userId: string; children
   }, [version]);
 
   const value = useMemo(
-    () => ({ userId, version, bump, filters, setFilters, sorts, setSort, genres, languages, catalogue, watchlistCount }),
-    [userId, version, bump, filters, setFilters, sorts, setSort, genres, languages, catalogue, watchlistCount],
+    () => ({
+      userId, version, bump, filters, setFilters, sorts, setSort, genres, languages, catalogue, watchlistCount, found, showTitle,
+    }),
+    [userId, version, bump, filters, setFilters, sorts, setSort, genres, languages, catalogue, watchlistCount, found, showTitle],
   );
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.app }} />;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

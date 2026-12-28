@@ -3,7 +3,8 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 
 import { PAGE_SIZE } from './config';
-import { sortCards, toCard } from './format';
+import { matchTier, type ElsewhereSection, type ElsewhereTitle } from './elsewhere';
+import { activeFilterCount, posterAtSize, sortCards, toCard, toScore } from './format';
 import type { RatedMovie } from './letterboxd';
 import { displayNameFor } from './oauth-redirect';
 import type {
@@ -97,17 +98,19 @@ function sectionQuery(
   section: Section,
   type: TitleType | null,
   filters: HomeFilters | undefined,
-  select: 'rows' | 'ids' | 'count',
+  select: 'rows' | 'brief' | 'ids' | 'count',
   titleIds?: number[],
 ): Q {
   const f = filters;
   const fields =
     select === 'rows'
       ? `title_id,status,status_changed_at,watched_at,user_rating,recommendation_reason,title!inner(${titleFields()}${filterEmbeds(f)})`
-      : select === 'ids'
-        ? // Only what ordering and filtering need: no genre, cast or availability lists.
-          `title_id,title!inner(title_type,release_year,imdb_rating,metacritic_score${avgScoreEnabled ? ',avg_score' : ''}${filterEmbeds(f)})`
-        : `title_id,title!inner(title_type${filterEmbeds(f)})`;
+      : select === 'brief'
+        ? `title_id,title!inner(title_type,name,release_year,end_year,poster_url,imdb_rating${filterEmbeds(f)})`
+        : select === 'ids'
+          ? // Only what ordering and filtering need: no genre, cast or availability lists.
+            `title_id,title!inner(title_type,release_year,imdb_rating,metacritic_score${avgScoreEnabled ? ',avg_score' : ''}${filterEmbeds(f)})`
+          : `title_id,title!inner(title_type${filterEmbeds(f)})`;
   let q: Q = client
     .from('user_title')
     .select(fields, select === 'count' ? { count: 'exact', head: true } : undefined)
@@ -537,4 +540,103 @@ export async function yearHistogram(
     );
   }
   return counts;
+}
+
+type EverywhereHit = { title_id: number; status: ElsewhereSection; score: number };
+type BriefRow = {
+  title_id: number;
+  title: {
+    title_type: TitleType;
+    name: string;
+    release_year: number;
+    end_year: number | null;
+    poster_url: string | null;
+    imdb_rating: number | string | null;
+  };
+};
+
+const ELSEWHERE_SECTIONS: ElsewhereSection[] = ['home', 'watchlist', 'explore', 'history'];
+/** Best matches looked at in each section. */
+const EVERYWHERE_LIMIT = 30;
+
+/**
+ * search_my_titles_everywhere arrives with the search_everywhere migration. Until then each
+ * section is searched on its own, which finds the same titles but takes longer.
+ */
+let everywhereMissing = false;
+
+async function everywhereHits(client: SupabaseClient, query: string): Promise<EverywhereHit[]> {
+  if (!everywhereMissing) {
+    const { data, error } = await client.rpc('search_my_titles_everywhere', {
+      p_query: query,
+      p_limit: EVERYWHERE_LIMIT,
+    });
+    if (!error) return (data ?? []) as EverywhereHit[];
+    // PGRST202: no such function. Anything else is a real failure.
+    if (error.code !== 'PGRST202') throw error;
+    everywhereMissing = true;
+  }
+  const perSection = await Promise.all(
+    ELSEWHERE_SECTIONS.map(async (status) => {
+      const { data, error } = await client.rpc('search_my_titles', {
+        p_query: query,
+        p_status: status,
+        p_type: null,
+        p_limit: EVERYWHERE_LIMIT * 2,
+      });
+      if (error) throw error;
+      return ((data ?? []) as { title_id: number; score: number }[]).map((r) => ({ ...r, status }));
+    }),
+  );
+  return perSection.flat();
+}
+
+/**
+ * Searches Home, Watchlist, Explore and History at once, best match first. Titles that a
+ * section's filters leave out are included and marked, so a title never looks missing.
+ * Hidden, removed and (in Home) low rated titles are left out.
+ */
+export async function searchEverywhere(
+  client: SupabaseClient,
+  query: string,
+  filters: Record<'home' | 'explore' | 'watchlist', HomeFilters>,
+): Promise<ElsewhereTitle[]> {
+  const all = await everywhereHits(client, query);
+  // Drop the long tail of weak matches when there are strong ones, as the lists do.
+  const best = all.reduce((m, h) => Math.max(m, h.score), 0);
+  const hits = all.filter((h) => h.score >= best * 0.5);
+
+  const perSection = await Promise.all(
+    ELSEWHERE_SECTIONS.map(async (section) => {
+      const scores = new Map(hits.filter((h) => h.status === section).map((h) => [h.title_id, h.score]));
+      if (!scores.size) return [];
+      const ids = [...scores.keys()];
+      const f = section === 'history' ? undefined : filters[section];
+      const [rows, shown] = await Promise.all([
+        sectionQuery(client, section, null, undefined, 'brief', ids),
+        f && activeFilterCount(f) ? sectionQuery(client, section, null, f, 'ids', ids) : null,
+      ]);
+      if (rows.error) throw rows.error;
+      if (shown?.error) throw shown.error;
+      const shownIds = shown && new Set((shown.data as { title_id: number }[]).map((r) => r.title_id));
+      return (rows.data as BriefRow[]).map(({ title_id, title: t }) => ({
+        id: title_id,
+        section,
+        type: t.title_type,
+        name: t.name,
+        year: t.release_year,
+        endYear: t.end_year,
+        posterUrl: posterAtSize(t.poster_url, 'w185'),
+        imdb: toScore(t.imdb_rating),
+        filteredOut: !!shownIds && !shownIds.has(title_id),
+        score: scores.get(title_id)!,
+      }));
+    }),
+  );
+  return perSection
+    .flat()
+    .sort(
+      (a, b) =>
+        matchTier(b.name, query) - matchTier(a.name, query) || b.score - a.score || a.name.length - b.name.length,
+    );
 }
