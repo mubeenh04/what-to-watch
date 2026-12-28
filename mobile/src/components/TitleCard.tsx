@@ -37,6 +37,8 @@ type Props = {
   onWhere?: (item: CardTitle) => void;
   /** The list's chosen sort; that score gets a light outline. */
   sortedBy?: SortKey;
+  /** Red outline: the title just tapped in an Elsewhere list. */
+  found?: boolean;
   /** Leaves out the buttons: the card as shown at the top of the rating dialog. */
   bare?: boolean;
   /** Hides the card but keeps its place, while the rating dialog shows it. */
@@ -202,7 +204,7 @@ function ActionButton({ label, icon, onPress, variant = 'default', style }: BtnP
   );
 }
 
-function TitleCardInner({ item, kind, onAction, onRate, onWhere, sortedBy, bare, lifted }: Props) {
+function TitleCardInner({ item, kind, onAction, onRate, onWhere, sortedBy, found, bare, lifted }: Props) {
   const [open, setOpen] = useState(false);
   const card = useRef<ComponentRef<typeof View>>(null);
   const act = (a: Action) => () => onAction?.(item, a);
@@ -311,6 +313,7 @@ function TitleCardInner({ item, kind, onAction, onRate, onWhere, sortedBy, bare,
         <View style={styles.meta}>{meta}</View>
         {!bare && actions}
       </View>
+      {found && <View style={styles.foundRing} />}
     </View>
   );
 }
@@ -321,6 +324,17 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden', flexDirection: 'row' },
   cardBare: { borderRadius: 0 },
   cardLifted: { opacity: 0 },
+  foundRing: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderWidth: 2,
+    borderColor: colors.red,
+    borderRadius: 16,
+    pointerEvents: 'none',
+  },
   poster: { width: 112, minHeight: 168, justifyContent: 'flex-end', overflow: 'hidden' },
   posterDim: { opacity: 0.75 },
   posterShade: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(27,27,30,0.25)' },

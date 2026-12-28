@@ -82,6 +82,17 @@ export const ScreenIcon = ({ size = 15, color = '#fff' }: P) => (
     <Path d="M8 21h8" />
   </Svg>
 );
+export const ClockIcon = ({ size = 15, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+    <Circle cx="12" cy="12" r="9" />
+    <Path d="M12 7v5l3.5 2" />
+  </Svg>
+);
+export const ChevronRightIcon = ({ size = 15, color = '#fff' }: P) => (
+  <Svg {...base(size)} stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="m9 6 6 6-6 6" />
+  </Svg>
+);
 export const CloseIcon = ({ size = 10, color = '#fff' }: P) => (
   <Svg {...base(size)} stroke={color} strokeWidth={3.5}>
     <Path d="M6 6l12 12M18 6 6 18" />

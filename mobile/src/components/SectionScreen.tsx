@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { colors, fonts } from '../lib/theme';
 import { emptyFilters, type HomeFilters, type TitleSort, type TitleType } from '../lib/types';
 import { useAppData } from '../state/app-data';
+import { useElsewhere } from '../state/use-elsewhere';
 import { AboutSheet } from './AboutSheet';
 import { FilterSheet, hasFilterFields } from './FilterSheet';
 import { CloseIcon, FilterIcon, SearchIcon, UserIcon } from './Icons';
@@ -26,22 +27,27 @@ type Props = {
 
 export function SectionScreen({ page, subtitle, tabs }: Props) {
   const insets = useSafeAreaInsets();
-  const { version, filters: allFilters, setFilters: setPageFilters, sorts, setSort, genres, catalogue } = useAppData();
-  const [tabIndex, setTabIndex] = useState(0);
+  const {
+    version, filters: allFilters, setFilters: setPageFilters, sorts, setSort, genres, catalogue, found: lastFound,
+  } = useAppData();
+  // A title tapped in an Elsewhere list that's on this page. This page may only open now because of it.
+  const found = lastFound?.page === page ? lastFound : null;
+  const [firstTab] = useState(() => tabOf(tabs, found?.tab));
+  const [tabIndex, setTabIndex] = useState(firstTab);
   const [counts, setCounts] = useState<Record<string, number>>({});
   // The search those counts are for.
   const [countedSearch, setCountedSearch] = useState('');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [searchText, setSearchText] = useState('');
-  const [search, setSearch] = useState('');
+  const [searchText, setSearchText] = useState(found?.search ?? '');
+  const [search, setSearch] = useState(found?.search ?? '');
+  const elsewhere = useElsewhere(search);
   // Tabs whose list is waiting for search results.
   const [searching, setSearching] = useState<Record<string, boolean>>({});
   const pager = useRef<PagerHandle>(null);
   const tab = tabs[tabIndex] ?? tabs[0];
   const typed = searchText.trim();
   const countsWaiting = typed !== countedSearch;
-  const hasSearch = page === 'home' || page === 'explore';
   const hasFilters = hasFilterFields(page, catalogue);
   const filters = allFilters[page];
   const setFilters = useCallback((f: HomeFilters) => setPageFilters(page, f), [page, setPageFilters]);
@@ -53,6 +59,18 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
     const t = setTimeout(() => setSearch(typed), 300);
     return () => clearTimeout(t);
   }, [typed]);
+
+  // Show the title tapped in an Elsewhere list: its tab, with the same search.
+  const shownFound = useRef(found);
+  useEffect(() => {
+    if (!found || found === shownFound.current) return;
+    shownFound.current = found;
+    const i = tabOf(tabs, found.tab);
+    setSearchText(found.search);
+    setSearch(found.search);
+    setTabIndex(i);
+    pager.current?.setPage(i);
+  }, [found, tabs]);
 
   // One steady callback per tab, so lists only report real changes.
   const onSearching = useMemo(
@@ -120,44 +138,42 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
       </View>
       {subtitle && <Text style={styles.sub}>{subtitle}</Text>}
 
-      {hasSearch && (
-        <View style={styles.search}>
-          <View style={styles.searchIcon}>
-            {searching[tab.key] ? (
-              <ActivityIndicator size="small" color={colors.red} accessibilityLabel="Searching" />
-            ) : (
-              <SearchIcon color={colors.muted} />
-            )}
-          </View>
-          <TextInput
-            style={styles.searchInput}
-            value={searchText}
-            onChangeText={setSearchText}
-            placeholder="Search titles or actors"
-            placeholderTextColor={colors.muted}
-            returnKeyType="search"
-            autoCorrect={false}
-            autoCapitalize="none"
-            clearButtonMode="never"
-            accessibilityLabel="Search"
-          />
-          {searchText.length > 0 && (
-            <Pressable
-              hitSlop={10}
-              onPress={() => {
-                setSearchText('');
-                setSearch('');
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-            >
-              <View style={styles.clear}>
-                <CloseIcon size={9} color={colors.app} />
-              </View>
-            </Pressable>
+      <View style={styles.search}>
+        <View style={styles.searchIcon}>
+          {searching[tab.key] ? (
+            <ActivityIndicator size="small" color={colors.red} accessibilityLabel="Searching" />
+          ) : (
+            <SearchIcon color={colors.muted} />
           )}
         </View>
-      )}
+        <TextInput
+          style={styles.searchInput}
+          value={searchText}
+          onChangeText={setSearchText}
+          placeholder="Search titles or actors"
+          placeholderTextColor={colors.muted}
+          returnKeyType="search"
+          autoCorrect={false}
+          autoCapitalize="none"
+          clearButtonMode="never"
+          accessibilityLabel="Search"
+        />
+        {searchText.length > 0 && (
+          <Pressable
+            hitSlop={10}
+            onPress={() => {
+              setSearchText('');
+              setSearch('');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+          >
+            <View style={styles.clear}>
+              <CloseIcon size={9} color={colors.app} />
+            </View>
+          </Pressable>
+        )}
+      </View>
 
       <View style={styles.tabs} accessibilityRole="tablist">
         {tabs.map((t, i) => {
@@ -198,6 +214,7 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
 
       <Pager
         ref={pager}
+        initialPage={firstTab}
         onPageSelected={setTabIndex}
         pages={tabs.map((t) => (
           <TitleList
@@ -206,8 +223,10 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
             type={t.type}
             kind={t.kind}
             filters={filtersFor(t)}
-            search={hasSearch ? search : undefined}
-            typed={hasSearch ? typed : undefined}
+            search={search}
+            typed={typed}
+            elsewhere={elsewhere}
+            found={found?.tab === t.key && found.search === typed ? found : undefined}
             onSearching={onSearching[t.key]}
             sort={t.section === 'history' ? undefined : sort}
             hasActiveFilters={!!filtersFor(t) && nFilters > 0}
@@ -223,12 +242,14 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
           onClose={() => setSheetOpen(false)}
           page={page}
           type={tab.section === 'history' ? null : tab.type}
-          search={hasSearch ? search : undefined}
+          search={search}
         />
       )}
     </View>
   );
 }
+
+const tabOf = (tabs: TabDef[], key?: string) => Math.max(0, tabs.findIndex((t) => t.key === key));
 
 /** Home's own order is newest first, so its Year chip shows as chosen when no sort is picked. */
 const HOME_ORDER: TitleSort = { key: 'year', dir: 'desc' };
