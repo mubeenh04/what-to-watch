@@ -41,10 +41,18 @@ export function useTitles({ section, type, filters, search, sort, limit }: Opts)
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Which search the items on screen answer. Behind `searchKey` while a new one is still running.
+  const [shownKey, setShownKey] = useState('');
+  const searchKey = search ? JSON.stringify([search, filters, sort]) : '';
   const request = useRef(0);
   // Moves this list made itself. Their version bump shouldn't reload the list (it already
   // dropped the card), only the counts elsewhere.
   const ownBumps = useRef(0);
+
+  const shownKeyRef = useRef(shownKey);
+  useEffect(() => {
+    shownKeyRef.current = shownKey;
+  }, [shownKey]);
 
   const load = useCallback(
     async (mode: 'initial' | 'refresh') => {
@@ -57,8 +65,15 @@ export function useTitles({ section, type, filters, search, sort, limit }: Opts)
         if (id !== request.current) return;
         setItems(res.items);
         setHasMore(res.hasMore);
+        setShownKey(searchKey);
       } catch (e) {
         if (id !== request.current) return;
+        if (searchKey !== shownKeyRef.current) {
+          // Don't leave the last search's titles up as if they were this one's.
+          setItems([]);
+          setHasMore(false);
+          setShownKey(searchKey);
+        }
         setError((e as Error)?.message || 'Could not load titles.');
       } finally {
         if (id === request.current) {
@@ -67,16 +82,19 @@ export function useTitles({ section, type, filters, search, sort, limit }: Opts)
         }
       }
     },
-    [section, type, filters, search, sort, limit],
+    [section, type, filters, search, sort, limit, searchKey],
   );
 
   // Reload when the tab, filters or (someone else's) moves change.
   const lastVersion = useRef(version);
+  const lastLoad = useRef<typeof load | null>(null);
   useEffect(() => {
+    const sameList = lastLoad.current === load;
+    lastLoad.current = load;
     if (version !== lastVersion.current && ownBumps.current > 0) {
       ownBumps.current--;
       lastVersion.current = version;
-      return;
+      if (sameList) return;
     }
     lastVersion.current = version;
     load('initial');
@@ -161,5 +179,8 @@ export function useTitles({ section, type, filters, search, sort, limit }: Opts)
     [userId, toast],
   );
 
-  return { items, loading, refreshing, loadingMore, hasMore, error, load, loadMore, move, rate };
+  /** True while the items on screen belong to an earlier search (or to none). */
+  const searching = shownKey !== searchKey;
+
+  return { items, loading, searching, refreshing, loadingMore, hasMore, error, load, loadMore, move, rate };
 }

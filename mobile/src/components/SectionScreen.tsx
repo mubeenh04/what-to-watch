@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { countTitles, type Section } from '../lib/api';
@@ -29,12 +29,18 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
   const { version, filters: allFilters, setFilters: setPageFilters, sorts, setSort, genres, catalogue } = useAppData();
   const [tabIndex, setTabIndex] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  // The search those counts are for.
+  const [countedSearch, setCountedSearch] = useState('');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
+  // Tabs whose list is waiting for search results.
+  const [searching, setSearching] = useState<Record<string, boolean>>({});
   const pager = useRef<PagerHandle>(null);
   const tab = tabs[tabIndex] ?? tabs[0];
+  const typed = searchText.trim();
+  const countsWaiting = typed !== countedSearch;
   const hasSearch = page === 'home' || page === 'explore';
   const hasFilters = hasFilterFields(page, catalogue);
   const filters = allFilters[page];
@@ -44,9 +50,21 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
 
   // Search as you type, once typing pauses.
   useEffect(() => {
-    const t = setTimeout(() => setSearch(searchText.trim()), 300);
+    const t = setTimeout(() => setSearch(typed), 300);
     return () => clearTimeout(t);
-  }, [searchText]);
+  }, [typed]);
+
+  // One steady callback per tab, so lists only report real changes.
+  const onSearching = useMemo(
+    () =>
+      Object.fromEntries(
+        tabs.map((t) => [
+          t.key,
+          (on: boolean) => setSearching((prev) => (!!prev[t.key] === on ? prev : { ...prev, [t.key]: on })),
+        ]),
+      ),
+    [tabs],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +77,7 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
         if (ns[i] !== null) next[t.key] = ns[i]!;
       });
       setCounts(next);
+      setCountedSearch(search);
     });
     return () => {
       cancelled = true;
@@ -103,7 +122,13 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
 
       {hasSearch && (
         <View style={styles.search}>
-          <SearchIcon color={colors.muted} />
+          <View style={styles.searchIcon}>
+            {searching[tab.key] ? (
+              <ActivityIndicator size="small" color={colors.red} accessibilityLabel="Searching" />
+            ) : (
+              <SearchIcon color={colors.muted} />
+            )}
+          </View>
           <TextInput
             style={styles.searchInput}
             value={searchText}
@@ -119,7 +144,10 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
           {searchText.length > 0 && (
             <Pressable
               hitSlop={10}
-              onPress={() => setSearchText('')}
+              onPress={() => {
+                setSearchText('');
+                setSearch('');
+              }}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >
@@ -143,11 +171,13 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
               onPress={() => goTo(i)}
             >
               <Text style={[styles.tabText, selected && styles.tabTextOn]}>{t.label.toUpperCase()}</Text>
-              {counts[t.key] !== undefined && (
+              {countsWaiting ? (
+                <View style={[styles.count, styles.countWaiting, selected && styles.countOn]} />
+              ) : counts[t.key] !== undefined ? (
                 <View style={[styles.count, selected && styles.countOn]}>
                   <Text style={[styles.countText, selected && styles.countTextOn]}>{formatCount(counts[t.key])}</Text>
                 </View>
-              )}
+              ) : null}
               {selected && <View style={styles.tabLine} />}
             </Pressable>
           );
@@ -177,6 +207,8 @@ export function SectionScreen({ page, subtitle, tabs }: Props) {
             kind={t.kind}
             filters={filtersFor(t)}
             search={hasSearch ? search : undefined}
+            typed={hasSearch ? typed : undefined}
+            onSearching={onSearching[t.key]}
             sort={t.section === 'history' ? undefined : sort}
             hasActiveFilters={!!filtersFor(t) && nFilters > 0}
             onClearFilters={() => setFilters(emptyFilters)}
@@ -382,6 +414,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.red,
   },
   count: { backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1 },
+  countWaiting: { width: 28, height: 16 },
   countOn: { backgroundColor: colors.redTint },
   countText: { color: colors.muted, fontFamily: fonts.bodySemi, fontSize: 11 },
   countTextOn: { color: '#ff8a92' },
@@ -398,6 +431,8 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.surface,
   },
+  // As wide as the magnifier, so the text doesn't shift when the spinner takes its place.
+  searchIcon: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
   searchInput: { flex: 1, color: colors.text, fontFamily: fonts.body, fontSize: 15, paddingVertical: 0 },
   clear: {
     width: 18,

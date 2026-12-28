@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,6 +16,7 @@ import { colors, fonts } from '../lib/theme';
 import type { Action, CardTitle, HomeFilters, TitleSort, TitleType } from '../lib/types';
 import { useTitles } from '../state/use-titles';
 import { RateDialog } from './RateDialog';
+import { SearchPlaceholder } from './SearchPlaceholder';
 import { TitleCard, type CardKind } from './TitleCard';
 import { WhereDialog } from './WhereDialog';
 
@@ -32,13 +33,28 @@ type Props = {
   kind: CardKind;
   filters?: HomeFilters;
   search?: string;
+  /** What's in the search bar now. Differs from `search` until typing pauses. */
+  typed?: string;
+  /** Told when this list starts and stops waiting for search results. */
+  onSearching?: (searching: boolean) => void;
   sort?: TitleSort;
   hasActiveFilters?: boolean;
   onClearFilters?: () => void;
 };
 
-export function TitleList({ section, type, kind, filters, search, sort, hasActiveFilters, onClearFilters }: Props) {
-  const { items, loading, refreshing, loadingMore, error, load, loadMore, move, rate } = useTitles({
+export function TitleList({
+  section,
+  type,
+  kind,
+  filters,
+  search,
+  typed = search,
+  onSearching,
+  sort,
+  hasActiveFilters,
+  onClearFilters,
+}: Props) {
+  const { items, loading, searching, refreshing, loadingMore, error, load, loadMore, move, rate } = useTitles({
     section,
     type,
     filters,
@@ -85,6 +101,19 @@ export function TitleList({ section, type, kind, filters, search, sort, hasActiv
   const dialog = rating && (
     <RateDialog key={rating.item.id} item={rating.item} kind={kind} fromTop={rating.top} onDone={onRated} />
   );
+
+  // Also covers trying again after a failed search.
+  const waiting = typed !== search || searching || (!!search && loading && !items.length);
+  useLayoutEffect(() => onSearching?.(waiting), [onSearching, waiting]);
+
+  if (waiting) {
+    return (
+      <>
+        <SearchPlaceholder query={typed ?? ''} />
+        {dialog}
+      </>
+    );
+  }
 
   if (loading && !items.length) {
     return (
