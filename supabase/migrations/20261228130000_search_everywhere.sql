@@ -3,6 +3,10 @@
 -- and History, instead of one pass per section. Hidden and removed titles are left out.
 -- Safe to run more than once. The app works without it, only slower.
 
+-- Loads pg_trgm into this session. Until it's loaded, Postgres doesn't know the two pg_trgm settings
+-- below, and only a superuser may set unknown ones (error 42501 in the Supabase SQL editor).
+SELECT extensions.similarity('a', 'a');
+
 -- Returns the signed-in user's best p_limit movies and series in each section, best match first.
 -- SECURITY INVOKER: row-level security still limits it to the caller's own user_title rows.
 CREATE OR REPLACE FUNCTION search_my_titles_everywhere(
